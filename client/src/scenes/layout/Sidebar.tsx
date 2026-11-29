@@ -1,6 +1,5 @@
 import React from 'react';
 import { Box, List, ListItemButton, ListItemIcon, ListItemText, Typography, useTheme } from '@mui/material';
-import SavingsIcon from '@mui/icons-material/Savings';
 import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLongOutlined';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
@@ -47,35 +46,17 @@ const isActive = (path: string, pathname: string) =>
     : pathname.startsWith(path) || (path === '/transactions' && pathname.startsWith('/review-transactions'));
 
 /** The app's mark and name: heads the sidebar, and the top bar on a phone. */
-export const Brand: React.FC = () => {
-  const { palette } = useTheme();
-  const t = tokensFor(palette.mode);
-
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}>
-      <Box
-        sx={{
-          width: 36,
-          height: 36,
-          borderRadius: 2,
-          display: 'grid',
-          placeItems: 'center',
-          bgcolor: t.primarySoft,
-          color: 'primary.main',
-          flexShrink: 0,
-        }}
-      >
-        <SavingsIcon aria-hidden sx={{ fontSize: 22 }} />
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.25 }}>
-          Finance
-        </Typography>
-        <Typography variant="body2" sx={{ lineHeight: 1.3 }}>Personal overview</Typography>
-      </Box>
+export const Brand: React.FC = () => (
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}>
+    <Box component="img" src="/favicon.svg" alt="" sx={{ width: 40, height: 40, flexShrink: 0 }} />
+    <Box sx={{ minWidth: 0 }}>
+      <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary', lineHeight: 1.25 }}>
+        Finance
+      </Typography>
+      <Typography variant="body2" sx={{ lineHeight: 1.3 }}>Personal overview</Typography>
     </Box>
-  );
-};
+  </Box>
+);
 
 /**
  * The app's places, in the template's sidebar: name at the top, the Insights

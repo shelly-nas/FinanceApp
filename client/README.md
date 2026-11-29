@@ -28,3 +28,8 @@ export default {
 - Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
 - Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
 - Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+
+## Logo
+
+The logo (`public/favicon.*`) is drawn in the shelly-nas logo style. Its piggy bank silhouette is the
+"savings" icon from [Material Icons](https://fonts.google.com/icons) (Apache 2.0).
