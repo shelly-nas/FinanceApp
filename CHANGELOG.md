@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/shelly-nas/FinanceApp/compare/v2.1.0...v2.2.0) (2026-11-29)
+
+
+### Features
+
+* new piggy bank logo and favicon ([#40](https://github.com/shelly-nas/FinanceApp/issues/40)) ([5a88b73](https://github.com/shelly-nas/FinanceApp/commit/5a88b73ca05f43680c2f11543690e9a0b4f0c9b7))
+
 ## [2.1.0](https://github.com/shelly-nas/FinanceApp/compare/v2.0.1...v2.1.0) (2026-11-25)
 
 
