@@ -1,13 +1,14 @@
 import express, { Request, Response, NextFunction } from 'express';
 import FinanceManager from '@/managers/financeManager';
-import { bankMappings, asnCategoryMap } from '@/models/bankTransactionModel'
-import { csvHeader, parseBankRow, ParsedRow, stripWrappingQuotes } from '@/utils/parseBankRow';
+import { bankMappings } from '@/models/bankTransactionModel'
+import { csvHeader, parseBankRow, ParsedRow } from '@/utils/parseBankRow';
 import { parseRaisinStatement } from '@/utils/parseRaisinStatement';
 import { PDFParse } from 'pdf-parse';
 import multer from 'multer';
 import fs from 'fs';
 import csvParser from 'csv-parser';
-import { classifyWith, trainModel } from '@/machineLearningModels/categoryModel';
+import { importTransactions } from '@/managers/importTransactions';
+import { defaultSyncSince, getTransactionSource, syncTransactions } from '@/managers/transactionSources';
 import bodyParser from 'body-parser';
 
 const router = express.Router();
@@ -55,7 +56,7 @@ router.post('/upload-transactions', upload.single('file'), async (req: Request, 
   }
 
   try {
-    let entries: any[];
+    let entries: ParsedRow[];
     if (isRaisin) {
       try {
         entries = await readRaisinRows(filePath);
@@ -68,60 +69,12 @@ router.post('/upload-transactions', upload.single('file'), async (req: Request, 
       entries = await readCsvRows(filePath, bankType);
     }
 
-    // Train the classifier once for the whole batch - training reads every
-    // stored transaction, so doing it per row is quadratic on large imports.
-    // With no prior transactions this returns null, and classification
-    // falls back to the merchant rules and the bank's own category.
-    let classifier: Awaited<ReturnType<typeof trainModel>> | null = null;
-    try {
-      classifier = await trainModel();
-    } catch (trainingError) {
-      console.warn('Category prediction skipped, model could not be trained:', trainingError);
-    }
-
-    // Runs even without a trained classifier: the merchant rules and the
-    // bank's own category still categorise a first import, which is when
-    // there is nothing to learn from.
-    for (const entry of entries) {
-      // The bank's own category maps onto our taxonomy; it never reaches
-      // the database itself, only the classifier.
-      const bankHint = entry.bankCategory
-        ? asnCategoryMap[stripWrappingQuotes(entry.bankCategory)] ?? null
-        : null;
-      delete entry.bankCategory;
-
-      if (entry['name_description']) {
-        const predictedCategory = await classifyWith(
-          classifier,
-          entry['name_description'],
-          entry['account'],
-          entry['notifications'],
-          bankHint,
-        );
-        if (predictedCategory) {
-          entry['category'] = predictedCategory;
-        }
-      }
-    }
-
-    const { createdIds, imported, skipped } = await FinanceManager.addTransactions(entries);
-
-    // A row whose counterparty is one of the user's own accounts is an
-    // internal transfer on its own evidence, with no counterpart needed -
-    // which is the only way a deposit into an investment account can be
-    // recognised, since those ship no export of their own.
-    const markedInternal = await FinanceManager.markCounterpartyTransfers(createdIds);
+    const result = await importTransactions(entries);
 
     // Rows already present are skipped rather than rejected, so overlapping
     // export periods can be imported without thinking about it. The counts
     // tell the user what actually happened.
-    res.status(200).json({
-      message: 'Entries imported successfully',
-      createdIds,
-      imported,
-      skipped,
-      markedInternal: markedInternal.length,
-    });
+    res.status(200).json({ message: 'Entries imported successfully', ...result });
   } catch (error) {
     // The raw error would otherwise reach the browser carrying the failed
     // query and column names; the handler logs it and returns a reference.
@@ -132,6 +85,27 @@ router.post('/upload-transactions', upload.single('file'), async (req: Request, 
     await fs.promises.unlink(filePath).catch((cleanupError) => {
       console.warn(`Could not remove upload ${filePath}:`, cleanupError);
     });
+  }
+});
+
+// Pulls transactions from a connected source instead of an uploaded export. No
+// source is registered yet: the bank connection itself is still to be chosen.
+router.post('/sync-transactions/:source', async (req: Request, res: Response, next: NextFunction) => {
+  const source = getTransactionSource(req.params.source);
+  if (!source) {
+    return res.status(404).json({ error: 'Unknown transaction source' });
+  }
+
+  const since = req.query.since ? new Date(String(req.query.since)) : defaultSyncSince();
+  if (Number.isNaN(since.getTime())) {
+    return res.status(400).json({ error: 'Invalid since date' });
+  }
+
+  try {
+    const result = await syncTransactions(source, since);
+    res.status(200).json({ message: 'Transactions synced', ...result });
+  } catch (error) {
+    next(error);
   }
 });
 
