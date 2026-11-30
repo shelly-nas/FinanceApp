@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.1](https://github.com/shelly-nas/FinanceApp/compare/v2.2.0...v2.2.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* an opaque white home-screen icon ([#42](https://github.com/shelly-nas/FinanceApp/issues/42)) ([c7ed989](https://github.com/shelly-nas/FinanceApp/commit/c7ed98983ddc8fc2baa94af3c72e30bede14a958))
+
+
+### Build & Deployment
+
+* **server:** emit source maps ([#44](https://github.com/shelly-nas/FinanceApp/issues/44)) ([2e3f44a](https://github.com/shelly-nas/FinanceApp/commit/2e3f44a439975e3c8e715c453845e7c33e4d2e3e))
+
 ## [2.2.0](https://github.com/shelly-nas/FinanceApp/compare/v2.1.0...v2.2.0) (2026-11-29)
 
 
