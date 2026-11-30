@@ -27,6 +27,7 @@ import {
   useGetTagsQuery,
   useUpdateTransactionMutation,
   useDeleteTransactionMutation,
+  useDeleteTransactionsMutation,
   useBulkUpdateTransactionsMutation,
   useSetInternalMutation,
 } from '@/api';
@@ -116,6 +117,10 @@ const Transactions: React.FC = () => {
 
   const [updateTransaction] = useUpdateTransactionMutation();
   const [deleteTransaction] = useDeleteTransactionMutation();
+  const [deleteTransactions] = useDeleteTransactionsMutation();
+  // Asked before deleting what is selected: there is no undo short of
+  // importing the file again.
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bulkUpdate] = useBulkUpdateTransactionsMutation();
   const [setInternal] = useSetInternalMutation();
 
@@ -185,6 +190,17 @@ const Transactions: React.FC = () => {
       setToast({ message: 'Could not delete that transaction.', severity: 'error' });
     } finally {
       setDeleteTarget(null);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    setConfirmBulkDelete(false);
+    try {
+      const { deleted } = await deleteTransactions(selectedIds).unwrap();
+      setToast({ message: `${deleted} transaction(s) deleted`, severity: 'success' });
+      setSelectedIds([]);
+    } catch {
+      setToast({ message: 'Could not delete those transactions.', severity: 'error' });
     }
   };
 
@@ -334,6 +350,9 @@ const Transactions: React.FC = () => {
                     ids={selectedIds}
                     onDone={(message, severity) => setToast({ message, severity })}
                   />
+                  <Button variant="outlined" color="error" size="small" onClick={() => setConfirmBulkDelete(true)}>
+                    Delete
+                  </Button>
                   <Button variant="text" onClick={() => setSelectedIds([])}>Clear selection</Button>
                 </>
               ) : (
@@ -407,6 +426,22 @@ const Transactions: React.FC = () => {
         <DialogActions>
           <Button variant="text" onClick={() => setDeleteTarget(null)}>Cancel</Button>
           <Button variant="outlined" color="error" onClick={handleDelete}>Delete transaction</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={confirmBulkDelete} onClose={() => setConfirmBulkDelete(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Delete {selectedIds.length} transaction(s)?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body1">
+            They are removed permanently, with their tags. A transfer they were
+            part of is undone. Importing the same file again brings them back.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="text" onClick={() => setConfirmBulkDelete(false)}>Cancel</Button>
+          <Button variant="outlined" color="error" onClick={handleBulkDelete}>
+            Delete {selectedIds.length} transaction(s)
+          </Button>
         </DialogActions>
       </Dialog>
 
