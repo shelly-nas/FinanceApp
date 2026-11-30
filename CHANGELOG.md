@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/shelly-nas/FinanceApp/compare/v2.4.0...v2.5.0) (2026-11-30)
+
+
+### Features
+
+* **transactions:** filters and bulk actions in sheets on a phone ([#50](https://github.com/shelly-nas/FinanceApp/issues/50)) ([1c5652f](https://github.com/shelly-nas/FinanceApp/commit/1c5652fa05f06f5a8d948711f73ab6bfd8b7785a))
+
 ## [2.4.0](https://github.com/shelly-nas/FinanceApp/compare/v2.3.0...v2.4.0) (2026-11-30)
 
 
