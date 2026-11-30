@@ -24,6 +24,10 @@ export const combineImports = (summaries: ImportSummary[]): CombinedImport =>
 export const isCsv = (file: Pick<File, 'name' | 'type'>) =>
   file.type === 'text/csv' || file.name.toLowerCase().endsWith('.csv');
 
+/** Raisin only offers a PDF statement; same rule as isCsv for the type. */
+export const isPdf = (file: Pick<File, 'name' | 'type'>) =>
+  file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+
 /**
  * The message to show for a failed upload. The server answers with JSON
  * (`{ error }`), but a proxy in between may answer with plain text.

@@ -1,7 +1,9 @@
 import express, { Request, Response, NextFunction } from 'express';
 import FinanceManager from '@/managers/financeManager';
 import { bankMappings, asnCategoryMap } from '@/models/bankTransactionModel'
-import { parseBankRow, stripWrappingQuotes } from '@/utils/parseBankRow';
+import { csvHeader, parseBankRow, ParsedRow, stripWrappingQuotes } from '@/utils/parseBankRow';
+import { parseRaisinStatement } from '@/utils/parseRaisinStatement';
+import { PDFParse } from 'pdf-parse';
 import multer from 'multer';
 import fs from 'fs';
 import csvParser from 'csv-parser';
@@ -11,102 +13,126 @@ import bodyParser from 'body-parser';
 const router = express.Router();
 const upload = multer({ dest: 'uploads/' }); // Temporary storage for uploaded files
 
+// Raisin's statement is a PDF, not a CSV: it has its own reader, not a column mapping.
+const RAISIN = 'RAISIN';
+
+/** Every row of a bank's CSV export, parsed. */
+const readCsvRows = (filePath: string, bankType: string) =>
+  new Promise<ParsedRow[]>((resolve, reject) => {
+    const rows: ParsedRow[] = [];
+    fs.createReadStream(filePath)
+      .pipe(csvParser({ mapHeaders: csvHeader }))
+      .on('data', (data) => {
+        const entry = parseBankRow(data, bankType);
+        if (entry) rows.push(entry);
+      })
+      .on('end', () => resolve(rows))
+      .on('error', reject);
+  });
+
+/** Every transaction on a Raisin PDF statement; throws when it cannot be read reliably. */
+const readRaisinRows = async (filePath: string) => {
+  const parser = new PDFParse({ data: await fs.promises.readFile(filePath) });
+  try {
+    return parseRaisinStatement((await parser.getText()).text);
+  } finally {
+    await parser.destroy();
+  }
+};
+
 router.post('/upload-transactions', upload.single('file'), async (req: Request, res: Response, next: NextFunction) => {
-  const { bankType } = req.query;
+  const bankType = String(req.query.bankType ?? '');
   const filePath = req.file?.path;
 
   if (!filePath) {
     return res.status(400).json({ error: 'No file uploaded' });
   }
 
-  const mapping = bankMappings[bankType as keyof typeof bankMappings];
-
-  if (!mapping) {
+  const isRaisin = bankType === RAISIN;
+  if (!isRaisin && !bankMappings[bankType as keyof typeof bankMappings]) {
+    await fs.promises.unlink(filePath).catch(() => undefined);
     return res.status(400).json({ error: 'Invalid bank type' });
   }
 
-  const entries: any[] = [];
-
-  fs.createReadStream(filePath)
-    .pipe(csvParser())
-    .on('data', (data) => {
-      const entry = parseBankRow(data, bankType as string);
-      if (!entry) return;
-
-      entries.push(entry);
-    })
-    .on('end', async () => {
+  try {
+    let entries: any[];
+    if (isRaisin) {
       try {
-        // Train the classifier once for the whole batch - training reads every
-        // stored transaction, so doing it per row is quadratic on large imports.
-        // With no prior transactions this returns null, and classification
-        // falls back to the merchant rules and the bank's own category.
-        let classifier: Awaited<ReturnType<typeof trainModel>> | null = null;
-        try {
-          classifier = await trainModel();
-        } catch (trainingError) {
-          console.warn('Category prediction skipped, model could not be trained:', trainingError);
-        }
-
-        // Runs even without a trained classifier: the merchant rules and the
-        // bank's own category still categorise a first import, which is when
-        // there is nothing to learn from.
-        for (const entry of entries) {
-          // The bank's own category maps onto our taxonomy; it never reaches
-          // the database itself, only the classifier.
-          const bankHint = entry.bankCategory
-            ? asnCategoryMap[stripWrappingQuotes(entry.bankCategory)] ?? null
-            : null;
-          delete entry.bankCategory;
-
-          if (entry['name_description']) {
-            const predictedCategory = await classifyWith(
-              classifier,
-              entry['name_description'],
-              entry['account'],
-              entry['notifications'],
-              bankHint,
-            );
-            if (predictedCategory) {
-              entry['category'] = predictedCategory;
-            }
-          }
-        }
-        
-        const { createdIds, imported, skipped } = await FinanceManager.addTransactions(entries);
-
-        // A row whose counterparty is one of the user's own accounts is an
-        // internal transfer on its own evidence, with no counterpart needed -
-        // which is the only way a deposit into an investment account can be
-        // recognised, since those ship no export of their own.
-        const markedInternal = await FinanceManager.markCounterpartyTransfers(createdIds);
-
-        // Rows already present are skipped rather than rejected, so overlapping
-        // export periods can be imported without thinking about it. The counts
-        // tell the user what actually happened.
-        res.status(200).json({
-          message: 'Entries imported successfully',
-          createdIds,
-          imported,
-          skipped,
-          markedInternal: markedInternal.length,
-        });
-      } catch (error) {
-        // The raw error would otherwise reach the browser carrying the failed
-        // query and column names; the handler logs it and returns a reference.
-        next(error);
-      } finally {
-        // Async unlink: unlinkSync blocks the event loop, and the upload of a
-        // large export is exactly when the server has other requests to serve.
-        await fs.promises.unlink(filePath).catch((cleanupError) => {
-          console.warn(`Could not remove upload ${filePath}:`, cleanupError);
-        });
+        entries = await readRaisinRows(filePath);
+      } catch (readError: any) {
+        // A file that is not a readable Raisin statement is the user's to fix,
+        // and the reason says how; nothing about the server leaks through it.
+        return res.status(400).json({ error: `Could not read this Raisin statement. ${readError?.message ?? ''}`.trim() });
       }
-    })
-    .on('error', async (error) => {
-      await fs.promises.unlink(filePath).catch(() => undefined);
-      next(error);
+    } else {
+      entries = await readCsvRows(filePath, bankType);
+    }
+
+    // Train the classifier once for the whole batch - training reads every
+    // stored transaction, so doing it per row is quadratic on large imports.
+    // With no prior transactions this returns null, and classification
+    // falls back to the merchant rules and the bank's own category.
+    let classifier: Awaited<ReturnType<typeof trainModel>> | null = null;
+    try {
+      classifier = await trainModel();
+    } catch (trainingError) {
+      console.warn('Category prediction skipped, model could not be trained:', trainingError);
+    }
+
+    // Runs even without a trained classifier: the merchant rules and the
+    // bank's own category still categorise a first import, which is when
+    // there is nothing to learn from.
+    for (const entry of entries) {
+      // The bank's own category maps onto our taxonomy; it never reaches
+      // the database itself, only the classifier.
+      const bankHint = entry.bankCategory
+        ? asnCategoryMap[stripWrappingQuotes(entry.bankCategory)] ?? null
+        : null;
+      delete entry.bankCategory;
+
+      if (entry['name_description']) {
+        const predictedCategory = await classifyWith(
+          classifier,
+          entry['name_description'],
+          entry['account'],
+          entry['notifications'],
+          bankHint,
+        );
+        if (predictedCategory) {
+          entry['category'] = predictedCategory;
+        }
+      }
+    }
+
+    const { createdIds, imported, skipped } = await FinanceManager.addTransactions(entries);
+
+    // A row whose counterparty is one of the user's own accounts is an
+    // internal transfer on its own evidence, with no counterpart needed -
+    // which is the only way a deposit into an investment account can be
+    // recognised, since those ship no export of their own.
+    const markedInternal = await FinanceManager.markCounterpartyTransfers(createdIds);
+
+    // Rows already present are skipped rather than rejected, so overlapping
+    // export periods can be imported without thinking about it. The counts
+    // tell the user what actually happened.
+    res.status(200).json({
+      message: 'Entries imported successfully',
+      createdIds,
+      imported,
+      skipped,
+      markedInternal: markedInternal.length,
     });
+  } catch (error) {
+    // The raw error would otherwise reach the browser carrying the failed
+    // query and column names; the handler logs it and returns a reference.
+    next(error);
+  } finally {
+    // Async unlink: unlinkSync blocks the event loop, and the upload of a
+    // large export is exactly when the server has other requests to serve.
+    await fs.promises.unlink(filePath).catch((cleanupError) => {
+      console.warn(`Could not remove upload ${filePath}:`, cleanupError);
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------

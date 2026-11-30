@@ -1,5 +1,5 @@
 import { test, describe, assert } from 'vitest';
-import { combineImports, isCsv, uploadErrorMessage } from '@/utils/importBatch';
+import { combineImports, isCsv, isPdf, uploadErrorMessage } from '@/utils/importBatch';
 
 const summary = (createdIds: number[], skipped = 0, markedInternal = 0) => ({
   message: 'Entries imported successfully',
@@ -33,6 +33,17 @@ describe('isCsv', () => {
 
   test('rejects anything else', () => {
     assert.isFalse(isCsv({ name: 'afschrift.pdf', type: 'application/pdf' }));
+  });
+});
+
+describe('isPdf', () => {
+  test('accepts a PDF by extension or by type', () => {
+    assert.isTrue(isPdf({ name: 'Account_Statement.PDF', type: '' }));
+    assert.isTrue(isPdf({ name: 'statement', type: 'application/pdf' }));
+  });
+
+  test('rejects a CSV', () => {
+    assert.isFalse(isPdf({ name: 'Account.csv', type: 'text/csv' }));
   });
 });
 
