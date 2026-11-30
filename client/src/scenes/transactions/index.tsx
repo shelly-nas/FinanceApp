@@ -4,10 +4,13 @@ import {
   CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
   TablePagination,
 } from '@mui/material';
+import { useMediaQuery, useTheme } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material';
+import TuneIcon from '@mui/icons-material/Tune';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import DashboardBox from '@/components/DashboardBox';
 import StickyBar from '@/components/StickyBar';
+import BottomSheet from '@/components/BottomSheet';
 import PageHeader from '@/components/PageHeader';
 import Toast, { ToastMessage } from '@/components/Toast';
 import ImportActions from '@/scenes/layout/ImportActions';
@@ -121,6 +124,10 @@ const Transactions: React.FC = () => {
   // Asked before deleting what is selected: there is no undo short of
   // importing the file again.
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const theme = useTheme();
+  const desktop = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [bulkUpdate] = useBulkUpdateTransactionsMutation();
   const [setInternal] = useSetInternalMutation();
 
@@ -253,6 +260,56 @@ const Transactions: React.FC = () => {
     ? 'No matches'
     : `${Math.min(page * pageSize + 1, total)}–${Math.min((page + 1) * pageSize, total)} of ${total}`;
 
+
+  const filterBar = (
+    <FilterBar
+      filters={filters}
+      onChange={changeFilters}
+      onReset={resetFilters}
+      categories={categories}
+      accounts={accounts ?? []}
+      tags={tags ?? []}
+      activeCount={activeFilterCount}
+    />
+  );
+
+  const carriedChip = carried && (
+    <Chip
+      size="small"
+      color="primary"
+      variant="outlined"
+      label={`From Overview: ${carried}`}
+      onDelete={resetFilters}
+    />
+  );
+
+  const bulkActions = (
+    <>
+      <Select
+        displayEmpty
+        value={bulkCategory}
+        onChange={handleBulkCategory}
+        inputProps={{ 'aria-label': 'Set category for all selected' }}
+        sx={{ minWidth: 260 }}
+      >
+        <MenuItem value="" disabled>Set category for all selected…</MenuItem>
+        {categories.map((name) => (
+          <MenuItem key={name} value={name}>{name}</MenuItem>
+        ))}
+      </Select>
+      <Button variant="outlined" size="small" onClick={handleBulkInternal}>
+        Mark as transfer
+      </Button>
+      <BulkTagControl
+        ids={selectedIds}
+        onDone={(message, severity) => setToast({ message, severity })}
+      />
+      <Button variant="outlined" color="error" size="small" onClick={() => setConfirmBulkDelete(true)}>
+        Delete
+      </Button>
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -314,65 +371,53 @@ const Transactions: React.FC = () => {
           {/* Filters and the bulk bar stay above the rows while the table
               scrolls, so a filter can be changed from anywhere in the list. */}
           <StickyBar surface="paper" sx={{ mx: -CARD_PADDING, px: CARD_PADDING, pt: 2, mt: -2 }}>
-            <FilterBar
-              filters={filters}
-              onChange={changeFilters}
-              onReset={resetFilters}
-              categories={categories}
-              accounts={accounts ?? []}
-              tags={tags ?? []}
-              activeCount={activeFilterCount}
-            />
-
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mb: 2, minHeight: 32, flexWrap: 'wrap' }}>
-              {selectedIds.length > 0 ? (
-                // Bulk bar: only present once something is selected.
-                <>
-                  <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
-                    {selectedIds.length} selected
-                  </Typography>
-                  <Select
-                    displayEmpty
-                    value={bulkCategory}
-                    onChange={handleBulkCategory}
-                    inputProps={{ 'aria-label': 'Set category for all selected' }}
-                    sx={{ minWidth: 260 }}
-                  >
-                    <MenuItem value="" disabled>Set category for all selected…</MenuItem>
-                    {categories.map((name) => (
-                      <MenuItem key={name} value={name}>{name}</MenuItem>
-                    ))}
-                  </Select>
-                  <Button variant="outlined" size="small" onClick={handleBulkInternal}>
-                    Mark as transfer
-                  </Button>
-                  <BulkTagControl
-                    ids={selectedIds}
-                    onDone={(message, severity) => setToast({ message, severity })}
-                  />
-                  <Button variant="outlined" color="error" size="small" onClick={() => setConfirmBulkDelete(true)}>
-                    Delete
-                  </Button>
-                  <Button variant="text" onClick={() => setSelectedIds([])}>Clear selection</Button>
-                </>
-              ) : (
-                <>
-                  {carried && (
-                    <Chip
-                      size="small"
-                      color="primary"
-                      variant="outlined"
-                      label={`From Overview: ${carried}`}
-                      onDelete={resetFilters}
-                    />
+            {desktop ? (
+              <>
+                {filterBar}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mb: 2, minHeight: 32, flexWrap: 'wrap' }}>
+                  {selectedIds.length > 0 ? (
+                    // Bulk bar: only present once something is selected.
+                    <>
+                      <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+                        {selectedIds.length} selected
+                      </Typography>
+                      {bulkActions}
+                      <Button variant="text" onClick={() => setSelectedIds([])}>Clear selection</Button>
+                    </>
+                  ) : (
+                    <>
+                      {carriedChip}
+                      <Typography variant="body2" sx={{ flexGrow: 1 }}>
+                        {range} · click a cell to edit · Enter saves · Esc cancels
+                      </Typography>
+                    </>
                   )}
-                  <Typography variant="body2" sx={{ flexGrow: 1 }}>
-                    {range} · click a cell to edit · Enter saves · Esc cancels
-                  </Typography>
-                </>
-              )}
-              {isFetching && <CircularProgress size={16} aria-label="Loading" sx={{ ml: 'auto' }} />}
-            </Box>
+                  {isFetching && <CircularProgress size={16} aria-label="Loading" sx={{ ml: 'auto' }} />}
+                </Box>
+              </>
+            ) : (
+              // On a phone the filters and the bulk actions would fill the
+              // screen before the first row: they open as sheets instead.
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
+                <Button variant="outlined" startIcon={<TuneIcon />} onClick={() => setFiltersOpen(true)}>
+                  {activeFilterCount > 0 ? `Filters · ${activeFilterCount}` : 'Filters'}
+                </Button>
+                {selectedIds.length > 0 ? (
+                  <>
+                    <Button variant="contained" onClick={() => setActionsOpen(true)}>
+                      {selectedIds.length} selected · Actions
+                    </Button>
+                    <Button variant="text" onClick={() => setSelectedIds([])}>Clear</Button>
+                  </>
+                ) : (
+                  <>
+                    {carriedChip}
+                    <Typography variant="body2" sx={{ flexGrow: 1 }}>{range}</Typography>
+                  </>
+                )}
+                {isFetching && <CircularProgress size={16} aria-label="Loading" sx={{ ml: 'auto' }} />}
+              </Box>
+            )}
           </StickyBar>
 
           {rows.length === 0 ? (
@@ -428,6 +473,27 @@ const Transactions: React.FC = () => {
           <Button variant="outlined" color="error" onClick={handleDelete}>Delete transaction</Button>
         </DialogActions>
       </Dialog>
+
+      {!desktop && (
+        <>
+          <BottomSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} doneLabel="Show results">
+            {filterBar}
+          </BottomSheet>
+          {/* Closes by itself once an action has cleared the selection. */}
+          <BottomSheet
+            open={actionsOpen && selectedIds.length > 0}
+            onClose={() => setActionsOpen(false)}
+            doneLabel="Done"
+          >
+            <Stack spacing={3} useFlexGap alignItems="stretch">
+              <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+                {selectedIds.length} selected
+              </Typography>
+              {bulkActions}
+            </Stack>
+          </BottomSheet>
+        </>
+      )}
 
       <Dialog open={confirmBulkDelete} onClose={() => setConfirmBulkDelete(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Delete {selectedIds.length} transaction(s)?</DialogTitle>
