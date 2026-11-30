@@ -11,6 +11,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { api } from '@/api';
 import { Provider } from 'react-redux';
 import { setupListeners } from '@reduxjs/toolkit/query';
+import { reloadOnNewBuild } from '@/utils/newBuild';
 
 export const store = configureStore({
   reducer: { [api.reducerPath]: api.reducer },
@@ -19,6 +20,9 @@ export const store = configureStore({
 
 // Optional: Setup listeners for cache invalidation, refetching, etc.
 setupListeners(store.dispatch);
+
+// A home-screen app resumes instead of reloading; pick up a deploy on resume.
+reloadOnNewBuild();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
