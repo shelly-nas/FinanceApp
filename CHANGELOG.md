@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/shelly-nas/FinanceApp/compare/v2.2.1...v2.3.0) (2026-11-30)
+
+
+### Features
+
+* DEGIRO and Raisin statements, account aliases ([#46](https://github.com/shelly-nas/FinanceApp/issues/46)) ([aee19a5](https://github.com/shelly-nas/FinanceApp/commit/aee19a56235facffc93704831c047fceac454224))
+
 ## [2.2.1](https://github.com/shelly-nas/FinanceApp/compare/v2.2.0...v2.2.1) (2026-11-29)
 
 
