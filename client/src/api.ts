@@ -462,6 +462,28 @@ export const api = createApi({
                         "incomeExpensesSum", "emptyCategoryTransactions",
                         "accountOverview"],
     }),
+    deleteTransactions: build.mutation<{ deleted: number }, number[]>({
+      query: (ids) => ({
+        url: `api/transactions/bulk-delete`,
+        method: 'POST',
+        body: { ids },
+      }),
+      invalidatesTags: ["transactions", "searchTransactions", "categorySums",
+                        "incomeExpensesSum", "emptyCategoryTransactions",
+                        "accountOverview", "netWorthHistory", "categoryHistory",
+                        "transferCandidates", "oneSidedTransfers",
+                        "unknownAccounts", "transactionAccounts"],
+    }),
+    rescanTransfers: build.mutation<{ marked: number }, void>({
+      query: () => ({
+        url: `api/transfers/rescan`,
+        method: 'POST',
+      }),
+      invalidatesTags: ["transactions", "searchTransactions", "categorySums",
+                        "incomeExpensesSum", "emptyCategoryTransactions",
+                        "accountOverview", "categoryHistory",
+                        "transferCandidates", "oneSidedTransfers"],
+    }),
     bulkSetTag: build.mutation<{ affected: number }, { ids: number[]; tagId: number; mode: 'add' | 'remove' }>({
       query: (body) => ({
         url: `api/transactions/bulk-tag`,
@@ -651,6 +673,8 @@ export const api = createApi({
 
 export const { 
   useGetTransactionsQuery,
+  useDeleteTransactionsMutation,
+  useRescanTransfersMutation,
   useGetCategorySumsQuery,
   useGetIncomeExpensesSumQuery,
   useUploadTransactionsMutation,

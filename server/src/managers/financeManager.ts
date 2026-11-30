@@ -1140,19 +1140,55 @@ class FinanceManager {
   }
 
   public async deleteTransaction(id: string): Promise<any> {
+    const [deleted] = await this.deleteTransactions([Number(id)]);
+    return deleted;
+  }
+
+  /**
+   * Delete transactions for good, e.g. after importing the wrong file.
+   *
+   * Tags and transfer pairs go with them (ON DELETE CASCADE). The other half of
+   * a confirmed pair would be left marked as a transfer with nothing on the
+   * other side, so it is released for a fresh assessment - half a transfer is
+   * not a transfer. NULL rather than FALSE: if its counterparty is an own
+   * account, the next scan rightly marks it again.
+   *
+   * Re-importing the same file brings deleted rows back: their import hash
+   * goes with them.
+   */
+  public async deleteTransactions(ids: number[]): Promise<any[]> {
     const client = await dbContext.connect();
-    const query = `
-      DELETE FROM public.${transaction_table}
-      WHERE id = $1
-      RETURNING *;
-    `;
+
     try {
-        const result = await client.query(query, [id]);
-        return result.rows[0];
+      await client.query('BEGIN');
+
+      await client.query(
+        `UPDATE public.${transaction_table}
+         SET is_internal = NULL,
+             category = NULLIF(category, 'Overboekingen')
+         WHERE id IN (
+           SELECT CASE WHEN from_transaction_id = ANY($1::int[]) THEN to_transaction_id ELSE from_transaction_id END
+           FROM public.${transfer_table}
+           WHERE from_transaction_id = ANY($1::int[]) OR to_transaction_id = ANY($1::int[])
+         )
+         AND NOT (id = ANY($1::int[]))`,
+        [ids],
+      );
+
+      const result = await client.query(
+        `DELETE FROM public.${transaction_table} WHERE id = ANY($1::int[]) RETURNING *`,
+        [ids],
+      );
+
+      await client.query('COMMIT');
+      return result.rows;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     } finally {
-        client.release();
+      client.release();
     }
-}
+  }
 
 
 
@@ -1397,6 +1433,24 @@ class FinanceManager {
            AND t.${column} IS DISTINCT FROM a.details`,
       );
     }
+  }
+
+  /**
+   * Run the counterparty scan over every stored transaction, on request.
+   *
+   * It already runs on import and whenever an account changes; this is for
+   * the cases those miss - rows edited by hand, a restored backup, or simply
+   * checking. Aliases are resolved first, so a counterparty stored under an
+   * account's other number is recognised too. Returns the ids it marked.
+   */
+  public async rescanCounterparties(): Promise<number[]> {
+    const client = await dbContext.connect();
+    try {
+      await this.resolveStoredAliases(client);
+    } finally {
+      client.release();
+    }
+    return this.markCounterpartyTransfers();
   }
 
   /**

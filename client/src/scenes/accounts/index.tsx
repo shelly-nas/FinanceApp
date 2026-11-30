@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   Typography, TableBody, TableCell, TableHead, TableRow, Stack,
   Button, IconButton, TextField, MenuItem, Select, Tooltip, Chip,
-  Dialog, DialogTitle, DialogContent, DialogActions, Autocomplete,
+  Dialog, DialogTitle, DialogContent, DialogActions, Autocomplete, CircularProgress,
 } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -11,6 +11,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
+import SyncIcon from '@mui/icons-material/Sync';
 import DashboardBox from '@/components/DashboardBox';
 import PageHeader from '@/components/PageHeader';
 import WidgetHeader from '@/components/WidgetHeader';
@@ -24,6 +25,7 @@ import {
   useCreateAccountMutation,
   useUpdateAccountMutation,
   useDeleteAccountMutation,
+  useRescanTransfersMutation,
 } from '@/api';
 import { cleanAliases, makePrimary } from '@/utils/accountAliases';
 
@@ -127,6 +129,7 @@ const Accounts: React.FC = () => {
   const [createAccount] = useCreateAccountMutation();
   const [updateAccount] = useUpdateAccountMutation();
   const [deleteAccount] = useDeleteAccountMutation();
+  const [rescanTransfers, { isLoading: rescanning }] = useRescanTransfersMutation();
 
   const [addOpen, setAddOpen] = useState(false);
   const [draft, setDraft] = useState<DraftAccount>(emptyDraft());
@@ -210,6 +213,22 @@ const Accounts: React.FC = () => {
     }
   };
 
+  // Runs on import and on every account change already; by hand for whatever
+  // those missed.
+  const handleRescan = async () => {
+    try {
+      const { marked } = await rescanTransfers().unwrap();
+      setToast({
+        message: marked > 0
+          ? `${marked} transaction(s) recognised as transfers to your own accounts`
+          : 'No new transfers found',
+        severity: 'success',
+      });
+    } catch {
+      setToast({ message: 'Could not scan the transactions.', severity: 'error' });
+    }
+  };
+
   const adopt = (account: UnknownAccount) =>
     openAdd({
       details: account.details,
@@ -223,9 +242,21 @@ const Accounts: React.FC = () => {
         title="Accounts"
         subtitle="The accounts your balances and transfers are built from"
         actions={
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => openAdd()}>
-            New account
-          </Button>
+          <>
+            <Tooltip title="Mark every transaction whose counterparty is one of your accounts, or one of their other numbers, as a transfer">
+              <Button
+                variant="outlined"
+                onClick={handleRescan}
+                disabled={rescanning}
+                startIcon={rescanning ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
+              >
+                Scan for transfers
+              </Button>
+            </Tooltip>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => openAdd()}>
+              New account
+            </Button>
+          </>
         }
       />
 

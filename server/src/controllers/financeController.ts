@@ -574,6 +574,22 @@ router.patch('/transactions/bulk', async (req: Request, res: Response, next: Nex
   }
 });
 
+// Deletes for good; tags and transfer pairs go with the rows.
+router.post('/transactions/bulk-delete', async (req: Request, res: Response, next: NextFunction) => {
+  const { ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => !Number.isInteger(id))) {
+    return res.status(400).json({ error: 'ids must be a non-empty array of integers' });
+  }
+
+  try {
+    const deleted = await FinanceManager.deleteTransactions(ids);
+    res.status(200).json({ deleted: deleted.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/transactions/bulk-tag', async (req: Request, res: Response, next: NextFunction) => {
   const { ids, tagId, mode } = req.body;
 
@@ -829,6 +845,17 @@ router.get('/transfer-candidates', async (req: Request, res: Response, next: Nex
 
 // Transactions marked internal on their counterparty alone, with no counterpart
 // stored. Shown after an import so the automatic marking is visible.
+// The counterparty scan over every transaction, run by hand from the
+// transfers page.
+router.post('/transfers/rescan', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const marked = await FinanceManager.rescanCounterparties();
+    res.status(200).json({ marked: marked.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/transfers/one-sided', async (req: Request, res: Response, next: NextFunction) => {
   const { ids } = req.query;
   let idList: number[] = [];
