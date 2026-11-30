@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/shelly-nas/FinanceApp/compare/v2.3.0...v2.4.0) (2026-11-30)
+
+
+### Features
+
+* **transactions:** delete selected transactions, scan for transfers by hand ([#48](https://github.com/shelly-nas/FinanceApp/issues/48)) ([0aa9810](https://github.com/shelly-nas/FinanceApp/commit/0aa98108ba7b03cccb2ca47f26610dc6d6b1bfaf))
+
 ## [2.3.0](https://github.com/shelly-nas/FinanceApp/compare/v2.2.1...v2.3.0) (2026-11-30)
 
 
