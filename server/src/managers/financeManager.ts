@@ -1,6 +1,7 @@
 import dbContext from '@/context/dbContext';
 import Transactions from '@/models/financeModel';
 import { computeImportHash, identityKey, HashableEntry } from '@/utils/importHash';
+import { aliasResolver, normaliseAliases, normaliseIdentifier } from '@/utils/accountIdentifier';
 
 const category_table = "categories"
 const transaction_table = "transactions";
@@ -66,6 +67,16 @@ class FinanceManager {
     try {
       await client.query('BEGIN');
 
+      // An account known under another identifier is stored under its own, so
+      // the transaction list shows one number per account and a payment to an
+      // alias is recognised as a transfer. The hash below still uses the
+      // identifier as the file gave it: re-importing the file must be
+      // recognised however the account's identifiers have changed since.
+      const aliases = await client.query(
+        `SELECT details, aliases FROM public.${account_table} WHERE cardinality(aliases) > 0`,
+      );
+      const resolve = aliasResolver(aliases.rows);
+
       // Two identical payments on one day are both genuine, so a row's hash
       // includes how many identical rows precede it. The count starts at what
       // is already stored, which makes the numbering stable across re-imports
@@ -95,10 +106,11 @@ class FinanceManager {
         const legacy = await client.query(
           `SELECT COUNT(*)::int AS n FROM public.${transaction_table}
            WHERE import_hash IS NULL
-             AND date_str = $1 AND account IS NOT DISTINCT FROM $2
+             AND date_str = $1
+             AND (account IS NOT DISTINCT FROM $2 OR account IS NOT DISTINCT FROM $6)
              AND amount = $3 AND debit_credit IS NOT DISTINCT FROM $4
              AND name_description IS NOT DISTINCT FROM $5`,
-          [entry.date_str, entry.account, entry.amount, entry.debit_credit ?? null, entry.name_description],
+          [entry.date_str, entry.account, entry.amount, entry.debit_credit ?? null, entry.name_description, resolve(entry.account)],
         );
 
         if (legacy.rows[0].n > occurrence) {
@@ -116,7 +128,7 @@ class FinanceManager {
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
           ON CONFLICT (import_hash) WHERE import_hash IS NOT NULL DO NOTHING
           RETURNING id`,
-          [entry.date_str, entry.name_description, entry.account, entry.counterparty, entry.category, entry.debit_credit, entry.amount, entry.notifications, importHash]
+          [entry.date_str, entry.name_description, resolve(entry.account), resolve(entry.counterparty), entry.category, entry.debit_credit, entry.amount, entry.notifications, importHash]
         );
 
         if (result.rows.length === 0) {
@@ -1167,6 +1179,7 @@ class FinanceManager {
         a.account_type,
         a.account_name,
         a.details,
+        a.aliases,
         a.balance_when_created,
         (SELECT COUNT(*)::int FROM public.${transaction_table} t WHERE t.account = a.details) AS transaction_count
       FROM public.${account_table} a
@@ -1221,24 +1234,34 @@ class FinanceManager {
     account_name: string,
     details: string,
     balance_when_created?: number | null,
+    aliases?: unknown[],
   }): Promise<any> {
     const client = await dbContext.connect();
+    const aliases = normaliseAliases(account.aliases ?? [], account.details);
 
     const query = `
-      INSERT INTO public.${account_table} (account_type, account_name, details, balance_when_created)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO public.${account_table} (account_type, account_name, details, balance_when_created, aliases)
+      VALUES ($1, $2, $3, $4, $5)
       RETURNING *;
     `;
 
     let created;
     try {
+      await client.query('BEGIN');
+      await this.assertIdentifiersFree(client, null, account.details, aliases);
       const result = await client.query(query, [
         account.account_type,
         account.account_name,
         account.details,
         account.balance_when_created ?? 0,
+        aliases,
       ]);
       created = result.rows[0];
+      await this.resolveStoredAliases(client);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     } finally {
       client.release();
     }
@@ -1252,7 +1275,7 @@ class FinanceManager {
     const client = await dbContext.connect();
 
     // Column names cannot be parameterised - only allow known-safe ones.
-    const allowedColumns = new Set(['account_type', 'account_name', 'details', 'balance_when_created']);
+    const allowedColumns = new Set(['account_type', 'account_name', 'details', 'balance_when_created', 'aliases']);
     const entries = Object.entries(updates).filter(([key]) => allowedColumns.has(key));
 
     if (entries.length === 0) {
@@ -1273,7 +1296,7 @@ class FinanceManager {
       await client.query('SET CONSTRAINTS public.investments_account_fkey DEFERRED');
 
       const before = await client.query(
-        `SELECT details FROM public.${account_table} WHERE id = $1`,
+        `SELECT details, aliases FROM public.${account_table} WHERE id = $1`,
         [id],
       );
 
@@ -1281,6 +1304,17 @@ class FinanceManager {
         await client.query('ROLLBACK');
         return null;
       }
+
+      // Aliases are stored normalised and never include the account's own
+      // identifier - also when that identifier changes in the same request, as
+      // it does when an alias is made the primary one.
+      const details = updates.details ?? before.rows[0].details;
+      const aliasIndex = entries.findIndex(([key]) => key === 'aliases');
+      const aliases = aliasIndex >= 0
+        ? normaliseAliases(Array.isArray(values[aliasIndex]) ? values[aliasIndex] : [], details)
+        : normaliseAliases(before.rows[0].aliases ?? [], details);
+      if (aliasIndex >= 0) values[aliasIndex] = aliases;
+      await this.assertIdentifiersFree(client, id, details, aliases);
 
       const result = await client.query(
         `UPDATE public.${account_table} SET ${setClause} WHERE id = $${values.length + 1} RETURNING *`,
@@ -1300,11 +1334,20 @@ class FinanceManager {
           `UPDATE public.${transaction_table} SET account = $1 WHERE account = $2`,
           [newDetails, oldDetails],
         );
+        // The counterparty too: a payment to this account named the old
+        // identifier, and only the new one is recognised as an own account.
+        await client.query(
+          `UPDATE public.${transaction_table} SET counterparty = $1 WHERE counterparty = $2`,
+          [newDetails, oldDetails],
+        );
         await client.query(
           `UPDATE public.${investment_table} SET account = $1 WHERE account = $2`,
           [newDetails, oldDetails],
         );
       }
+
+      // An alias added now may already be on transactions imported earlier.
+      await this.resolveStoredAliases(client);
 
       await client.query('COMMIT');
     } catch (error) {
@@ -1316,6 +1359,44 @@ class FinanceManager {
     // A new identifier may be the counterparty of earlier transactions.
     await this.markCounterpartyTransfers();
     return updated;
+  }
+
+  /**
+   * Refuses an identifier or alias that already belongs to another account:
+   * two accounts claiming the same number would make it a matter of chance
+   * which one an imported row ends up on.
+   */
+  private async assertIdentifiersFree(client: any, id: string | null, details: string, aliases: string[]) {
+    const taken = await client.query(
+      `SELECT account_name FROM public.${account_table}
+       WHERE ($1::int IS NULL OR id <> $1::int)
+         AND (upper(replace(details, ' ', '')) = ANY($2::text[]) OR aliases && $2::text[])
+       LIMIT 1`,
+      [id, [normaliseIdentifier(details), ...aliases]],
+    );
+    if (taken.rows.length > 0) {
+      const error: any = new Error(`That identifier already belongs to ${taken.rows[0].account_name ?? 'another account'}`);
+      error.code = 'IDENTIFIER_TAKEN';
+      throw error;
+    }
+  }
+
+  /**
+   * Replace aliases on stored transactions by their account's identifier, in
+   * both the account and the counterparty column. Runs whenever aliases or
+   * identifiers change, so transactions imported before an alias was known
+   * end up on the right account without importing them again.
+   */
+  private async resolveStoredAliases(client: any) {
+    for (const column of ['account', 'counterparty']) {
+      await client.query(
+        `UPDATE public.${transaction_table} t
+         SET ${column} = a.details
+         FROM public.${account_table} a
+         WHERE upper(replace(t.${column}, ' ', '')) = ANY(a.aliases)
+           AND t.${column} IS DISTINCT FROM a.details`,
+      );
+    }
   }
 
   /**
@@ -2026,7 +2107,7 @@ class FinanceManager {
         await Promise.all([
           client.query(`SELECT category_name, color, category_type, income_outcome
                         FROM public.${category_table} ORDER BY category_name`),
-          client.query(`SELECT account_type, account_name, details, balance_when_created
+          client.query(`SELECT account_type, account_name, details, balance_when_created, aliases
                         FROM public.${account_table} ORDER BY id`),
           client.query(`SELECT id, date_str, name_description, account, counterparty,
                                category, debit_credit, amount, notifications, import_hash,
@@ -2106,10 +2187,12 @@ class FinanceManager {
 
       for (const a of data.accounts ?? []) {
         const res = await client.query(
-          `INSERT INTO public.${account_table} (account_type, account_name, details, balance_when_created)
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO public.${account_table} (account_type, account_name, details, balance_when_created, aliases)
+           VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (details) DO NOTHING`,
-          [a.account_type ?? null, a.account_name ?? null, a.details, a.balance_when_created ?? 0],
+          // Backups from before aliases existed carry none.
+          [a.account_type ?? null, a.account_name ?? null, a.details, a.balance_when_created ?? 0,
+           Array.isArray(a.aliases) ? a.aliases : []],
         );
         counts.accounts += res.rowCount ?? 0;
       }

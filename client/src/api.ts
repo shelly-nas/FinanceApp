@@ -126,6 +126,8 @@ export interface Account {
   account_type: 'Checking Account' | 'Savings Account' | 'Investments';
   account_name: string;
   details: string;
+  /** Other numbers of the same account, replaced by `details` on import. */
+  aliases?: string[];
   balance_when_created: string | number | null;
   transaction_count?: number;
 }

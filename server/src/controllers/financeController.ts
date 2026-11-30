@@ -706,8 +706,17 @@ router.get('/accounts/unknown', async (_req: Request, res: Response, next: NextF
 
 const ACCOUNT_TYPES = ['Checking Account', 'Savings Account', 'Investments'];
 
+const isStringList = (value: unknown) =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+// Both the unique index on details and the alias check end up here: a number
+// can belong to one account only.
+const isIdentifierTaken = (error: any) => error?.code === '23505' || error?.code === 'IDENTIFIER_TAKEN';
+const identifierTakenMessage = (error: any) =>
+  error?.code === 'IDENTIFIER_TAKEN' ? error.message : 'An account with that identifier already exists';
+
 router.post('/accounts', async (req: Request, res: Response, next: NextFunction) => {
-  const { account_type, account_name, details, balance_when_created } = req.body;
+  const { account_type, account_name, details, balance_when_created, aliases } = req.body;
 
   if (!ACCOUNT_TYPES.includes(account_type)) {
     return res.status(400).json({ error: `account_type must be one of: ${ACCOUNT_TYPES.join(', ')}` });
@@ -721,6 +730,9 @@ router.post('/accounts', async (req: Request, res: Response, next: NextFunction)
   if (balance_when_created !== undefined && balance_when_created !== null && Number.isNaN(Number(balance_when_created))) {
     return res.status(400).json({ error: 'balance_when_created must be a number' });
   }
+  if (aliases !== undefined && !isStringList(aliases)) {
+    return res.status(400).json({ error: 'aliases must be a list of identifiers' });
+  }
 
   try {
     const account = await FinanceManager.createAccount({
@@ -730,12 +742,12 @@ router.post('/accounts', async (req: Request, res: Response, next: NextFunction)
       balance_when_created: balance_when_created === undefined || balance_when_created === null
         ? 0
         : Number(balance_when_created),
+      aliases,
     });
     res.status(201).json(account);
   } catch (error: any) {
-    // 23505 = unique_violation on details
-    if (error?.code === '23505') {
-      return res.status(409).json({ error: 'An account with that identifier already exists' });
+    if (isIdentifierTaken(error)) {
+      return res.status(409).json({ error: identifierTakenMessage(error) });
     }
     next(error);
   }
@@ -747,14 +759,20 @@ router.patch('/accounts/:id', async (req: Request, res: Response, next: NextFunc
   if (req.body.account_type !== undefined && !ACCOUNT_TYPES.includes(req.body.account_type)) {
     return res.status(400).json({ error: `account_type must be one of: ${ACCOUNT_TYPES.join(', ')}` });
   }
+  if (req.body.aliases !== undefined && !isStringList(req.body.aliases)) {
+    return res.status(400).json({ error: 'aliases must be a list of identifiers' });
+  }
+  if (req.body.details !== undefined && (typeof req.body.details !== 'string' || !req.body.details.trim())) {
+    return res.status(400).json({ error: 'details (the IBAN or account identifier) cannot be empty' });
+  }
 
   try {
     const account = await FinanceManager.updateAccount(id, req.body);
     if (!account) return res.status(404).json({ error: 'Account not found' });
     res.status(200).json(account);
   } catch (error: any) {
-    if (error?.code === '23505') {
-      return res.status(409).json({ error: 'An account with that identifier already exists' });
+    if (isIdentifierTaken(error)) {
+      return res.status(409).json({ error: identifierTakenMessage(error) });
     }
     next(error);
   }

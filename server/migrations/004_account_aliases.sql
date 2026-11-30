@@ -1,0 +1,11 @@
+-- Other identifiers under which the same account appears.
+--
+-- One account can show up under several numbers: Raisin's statement names the
+-- savings account by an internal id while the bank sending money to it sees
+-- an IBAN, and DEGIRO's export names no account at all. An alias is recognised
+-- on import and replaced by the account's own identifier (details), so the
+-- transactions only ever carry that one. Stored without spaces and in upper
+-- case, the form the import compares them in.
+--
+-- Additive and idempotent: an older version simply ignores the column.
+ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS aliases TEXT[] NOT NULL DEFAULT '{}';

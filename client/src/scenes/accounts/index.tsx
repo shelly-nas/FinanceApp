@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   Typography, TableBody, TableCell, TableHead, TableRow, Stack,
   Button, IconButton, TextField, MenuItem, Select, Tooltip, Chip,
-  Dialog, DialogTitle, DialogContent, DialogActions,
+  Dialog, DialogTitle, DialogContent, DialogActions, Autocomplete,
 } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -10,6 +10,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
 import DashboardBox from '@/components/DashboardBox';
 import PageHeader from '@/components/PageHeader';
 import WidgetHeader from '@/components/WidgetHeader';
@@ -24,6 +25,7 @@ import {
   useUpdateAccountMutation,
   useDeleteAccountMutation,
 } from '@/api';
+import { cleanAliases, makePrimary } from '@/utils/accountAliases';
 
 const ACCOUNT_TYPES: Account['account_type'][] = [
   'Checking Account',
@@ -38,6 +40,7 @@ interface DraftAccount {
   account_type: Account['account_type'];
   account_name: string;
   details: string;
+  aliases: string[];
   balance_when_created: string;
 }
 
@@ -45,8 +48,63 @@ const emptyDraft = (): DraftAccount => ({
   account_type: 'Checking Account',
   account_name: '',
   details: '',
+  aliases: [],
   balance_when_created: '',
 });
+
+interface AliasesInputProps {
+  value: string[];
+  onChange: (aliases: string[]) => void;
+  /** Offered on each chip while editing: makes that alias the shown number. */
+  onMakePrimary?: (alias: string) => void;
+  size?: 'small' | 'medium';
+}
+
+/**
+ * Other numbers of the same account: typed and confirmed with Enter, or kept
+ * when the field loses focus, so a number is not lost by clicking save.
+ */
+const AliasesInput: React.FC<AliasesInputProps> = ({ value, onChange, onMakePrimary, size }) => (
+  <Autocomplete
+    multiple
+    freeSolo
+    autoSelect
+    options={[]}
+    value={value}
+    onChange={(_e, next) => onChange(next as string[])}
+    renderTags={(tags, getTagProps) =>
+      tags.map((alias, index) => {
+        const { key, ...tagProps } = getTagProps({ index });
+        return (
+          <Chip
+            key={key}
+            size="small"
+            label={alias}
+            {...tagProps}
+            icon={onMakePrimary ? (
+              <Tooltip title="Show this number instead">
+                <StarBorderIcon
+                  fontSize="small"
+                  aria-label={`Make ${alias} the shown number`}
+                  onClick={() => onMakePrimary(alias)}
+                  sx={{ cursor: 'pointer' }}
+                />
+              </Tooltip>
+            ) : undefined}
+          />
+        );
+      })
+    }
+    renderInput={(params) => (
+      <TextField
+        {...params}
+        size={size}
+        label="Also known as (optional)"
+        helperText="Other numbers this account appears under. Imports store them as the number above."
+      />
+    )}
+  />
+);
 
 /**
  * Manage the accounts the app knows about.
@@ -93,6 +151,7 @@ const Accounts: React.FC = () => {
         account_type: draft.account_type,
         account_name: draft.account_name.trim(),
         details: draft.details.trim(),
+        aliases: cleanAliases(draft.aliases, draft.details),
         balance_when_created: draft.balance_when_created === '' ? 0 : Number(draft.balance_when_created),
       }).unwrap();
       setAddOpen(false);
@@ -109,6 +168,7 @@ const Accounts: React.FC = () => {
       account_type: account.account_type,
       account_name: account.account_name,
       details: account.details,
+      aliases: account.aliases ?? [],
       balance_when_created: account.balance_when_created,
     });
   };
@@ -124,6 +184,7 @@ const Accounts: React.FC = () => {
         id,
         updates: {
           ...edit,
+          aliases: cleanAliases(edit.aliases ?? [], edit.details ?? ''),
           balance_when_created:
             edit.balance_when_created === '' || edit.balance_when_created === null
               ? 0
@@ -174,7 +235,7 @@ const Accounts: React.FC = () => {
           <DashboardBox>
             <WidgetHeader
               title="Seen in your transactions, not yet added"
-              subtitle="These account numbers appear in imported transactions but have no entry here, so they are missing from your balances and cannot be recognised as transfers."
+              subtitle="These account numbers appear in imported transactions but have no entry here, so they are missing from your balances and cannot be recognised as transfers. If one is another number of an account you already have, add it there under 'Also known as'."
               action={<Chip size="small" label={`${unknown.length} found`} />}
             />
 
@@ -210,7 +271,7 @@ const Accounts: React.FC = () => {
         )}
 
         <DashboardBox>
-          <WidgetHeader title="Your accounts" subtitle="Click edit to correct a name, type, number or opening balance." />
+          <WidgetHeader title="Your accounts" subtitle="Click edit to correct a name, type, number, other numbers or opening balance." />
 
           {(!accounts || accounts.length === 0) ? (
             <Typography variant="body2">
@@ -271,15 +332,32 @@ const Accounts: React.FC = () => {
                       </TableCell>
                       <TableCell sx={{ fontVariantNumeric: 'tabular-nums' }}>
                         {isEditing ? (
-                          <TextField
-                            size="small"
-                            inputProps={{ 'aria-label': 'Account number' }}
-                            value={edit.details ?? ''}
-                            onChange={(e) => setEdit((p) => ({ ...p, details: e.target.value }))}
-                            helperText="Exactly as the bank writes it"
-                          />
+                          <Stack spacing={2} useFlexGap>
+                            <TextField
+                              size="small"
+                              inputProps={{ 'aria-label': 'Account number' }}
+                              value={edit.details ?? ''}
+                              onChange={(e) => setEdit((p) => ({ ...p, details: e.target.value }))}
+                              helperText="The number shown everywhere"
+                            />
+                            <AliasesInput
+                              size="small"
+                              value={edit.aliases ?? []}
+                              onChange={(aliases) => setEdit((p) => ({ ...p, aliases }))}
+                              onMakePrimary={(alias) =>
+                                setEdit((p) => ({ ...p, ...makePrimary(p.details ?? '', p.aliases ?? [], alias) }))
+                              }
+                            />
+                          </Stack>
                         ) : (
-                          account.details
+                          <>
+                            {account.details}
+                            {(account.aliases ?? []).length > 0 && (
+                              <Typography variant="body2" color="text.secondary">
+                                also {account.aliases!.join(', ')}
+                              </Typography>
+                            )}
+                          </>
                         )}
                       </TableCell>
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -368,6 +446,10 @@ const Accounts: React.FC = () => {
             }
             value={draft.details}
             onChange={(e) => setDraft((p) => ({ ...p, details: e.target.value }))}
+          />
+          <AliasesInput
+            value={draft.aliases}
+            onChange={(aliases) => setDraft((p) => ({ ...p, aliases }))}
           />
           <TextField
             fullWidth

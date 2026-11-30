@@ -41,7 +41,11 @@ CREATE TABLE public.accounts (
     account_name VARCHAR(255),
     details VARCHAR(255) UNIQUE,
     -- What the account held before the first imported transaction.
-    balance_when_created NUMERIC(10, 2)
+    balance_when_created NUMERIC(10, 2),
+    -- Other identifiers of the same account (a bank's internal id, an IBAN
+    -- seen as counterparty). Replaced by details on import; stored without
+    -- spaces, in upper case.
+    aliases TEXT[] NOT NULL DEFAULT '{}'
 );
 
 -- --------------------------------------------------------------------------
