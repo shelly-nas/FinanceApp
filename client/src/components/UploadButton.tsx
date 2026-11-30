@@ -6,17 +6,20 @@ import {
 import type { SelectChangeEvent } from '@mui/material';
 import { useUploadTransactionsMutation, useImportBackupMutation } from '@/api';
 import { useNavigate } from 'react-router-dom';
-import { combineImports, isCsv, uploadErrorMessage } from '@/utils/importBatch';
+import { combineImports, isCsv, isPdf, uploadErrorMessage } from '@/utils/importBatch';
 import type { ImportSummary } from '@/api';
 
 // Sentinel in the same dropdown as the banks: the file to pick is chosen the
 // same way whether it is a bank export or a backup, so it belongs in one list.
 export const BACKUP = '__BACKUP__';
 
+// Raisin offers only a PDF statement; every other bank here exports a CSV.
+const RAISIN = 'RAISIN';
+
 const SOURCE_LABELS: Record<string, string> = {
-  ING_NL: 'ING (NL)',
-  ING_SAVINGS_NL: 'ING Savings (NL)',
   ASN: 'ASN Bank',
+  DEGIRO: 'DEGIRO',
+  [RAISIN]: 'Raisin (PDF statement)',
   [BACKUP]: 'Complete backup (JSON)',
 };
 
@@ -47,6 +50,7 @@ const UploadButton: React.FC<UploadButtonProps> = ({ onUploadSuccess, open, onCl
   const [postImportBackup] = useImportBackupMutation();
 
   const isBackup = bank === BACKUP;
+  const wantsPdf = bank === RAISIN;
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -62,9 +66,9 @@ const UploadButton: React.FC<UploadButtonProps> = ({ onUploadSuccess, open, onCl
         return;
     }
 
-    const notCsv = files.filter((file) => !isCsv(file));
-    if (notCsv.length > 0) {
-        setError(`Not a CSV file: ${notCsv.map((f) => f.name).join(', ')}. Pick the exports your bank produced.`);
+    const wrongType = files.filter((file) => !(wantsPdf ? isPdf(file) : isCsv(file)));
+    if (wrongType.length > 0) {
+        setError(`Not a ${wantsPdf ? 'PDF' : 'CSV'} file: ${wrongType.map((f) => f.name).join(', ')}. Pick the ${wantsPdf ? 'statements' : 'exports'} your bank produced.`);
         return;
     }
 
@@ -197,9 +201,9 @@ const UploadButton: React.FC<UploadButtonProps> = ({ onUploadSuccess, open, onCl
                   : SOURCE_LABELS[value]
               }
             >
-              <MenuItem value="ING_NL">{SOURCE_LABELS.ING_NL}</MenuItem>
-              <MenuItem value="ING_SAVINGS_NL">{SOURCE_LABELS.ING_SAVINGS_NL}</MenuItem>
               <MenuItem value="ASN">{SOURCE_LABELS.ASN}</MenuItem>
+              <MenuItem value="DEGIRO">{SOURCE_LABELS.DEGIRO}</MenuItem>
+              <MenuItem value={RAISIN}>{SOURCE_LABELS[RAISIN]}</MenuItem>
               <Divider />
               <MenuItem value={BACKUP}>{SOURCE_LABELS[BACKUP]}</MenuItem>
             </Select>
@@ -217,7 +221,7 @@ const UploadButton: React.FC<UploadButtonProps> = ({ onUploadSuccess, open, onCl
         <DialogActions>
           <Button variant="text" onClick={handleClose} disabled={loading}>Cancel</Button>
           <input
-            accept={isBackup ? '.json,application/json' : '.csv'}
+            accept={isBackup ? '.json,application/json' : wantsPdf ? '.pdf,application/pdf' : '.csv'}
             style={{ display: 'none' }}
             id="upload-file"
             type="file"

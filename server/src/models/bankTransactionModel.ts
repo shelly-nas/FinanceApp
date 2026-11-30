@@ -25,6 +25,26 @@ export const bankMappings = {
 		'Bedrag bij / af': 'amount',
 		'Omschrijving': 'notifications'
 	},
+	// DEGIRO's account overview: the cash side of the investment account. The
+	// amount column has no heading; csvHeader names it by position.
+	DEGIRO: {
+		'Datum': 'date_str',
+		'Omschrijving': 'name_description',
+		'Product': 'notifications',
+		'8': 'amount',
+	},
+};
+
+// Exports that name no account of their own. Their rows are filed under this
+// identifier, which the accounts page then offers to add.
+export const bankAccounts: Partial<Record<string, string>> = {
+	DEGIRO: 'DEGIRO',
+};
+
+// Column holding the currency of the amount, for exports that mix currencies.
+// Only euro rows are imported: the totals have no exchange rates.
+export const bankCurrencyColumns: Partial<Record<string, string>> = {
+	DEGIRO: 'Mutatie',
 };
 
 // ASN exports its own category per transaction. It is a useful hint on a first

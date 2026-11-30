@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBankRow } from '@/utils/parseBankRow';
+import { csvHeader, parseBankRow, parseDutchAmount } from '@/utils/parseBankRow';
 
 // One realistic row per supported bank. These formats differ in ways that fail
 // silently rather than loudly: a misread date lands in the wrong month, a
@@ -108,6 +108,55 @@ describe('ING savings', () => {
   });
 });
 
+describe('DEGIRO', () => {
+  // DEGIRO's account overview leaves the amount and balance columns without a
+  // heading; csvHeader names them by position (Mutatie is 7, so 8 and 10).
+  const row = {
+    'Datum': '23-08-2026',
+    'Tijd': '21:49',
+    'Valutadatum': '23-08-2026',
+    'Product': '',
+    'ISIN': '',
+    'Omschrijving': 'SEPA Instant Terugstorting',
+    'FX': '',
+    'Mutatie': 'EUR',
+    '8': '-3380,32',
+    'Saldo': 'EUR',
+    '10': '0,01',
+    'Order Id': '',
+  };
+
+  test('reads a withdrawal as a debit of the cash account', () => {
+    const parsed = parseBankRow(row, 'DEGIRO')!;
+    assert.equal(parsed.date_str, '2026-08-23');
+    assert.equal(parsed.debit_credit, 'Debit');
+    assert.equal(parsed.amount, 3380.32);
+    assert.equal(parsed.name_description, 'SEPA Instant Terugstorting');
+  });
+
+  test('files every row under the DEGIRO account, since the export names none', () => {
+    assert.equal(parseBankRow(row, 'DEGIRO')!.account, 'DEGIRO');
+  });
+
+  test('keeps the product as the note on a trade', () => {
+    const parsed = parseBankRow(
+      { ...row, 'Product': 'VANGUARD FTSE AW', 'Omschrijving': 'Koop 2 @ 120,5 EUR', '8': '-241,00' },
+      'DEGIRO',
+    )!;
+    assert.equal(parsed.notifications, 'VANGUARD FTSE AW');
+  });
+
+  test('skips a row that moves no money', () => {
+    // DEGIRO books a monthly 'Flatex Interest Income' of 0,00 - stored, it
+    // would only be noise in the transaction list.
+    assert.equal(parseBankRow({ ...row, 'Omschrijving': 'Flatex Interest Income', '8': '0,00' }, 'DEGIRO'), null);
+  });
+
+  test('skips a mutation in another currency rather than adding dollars to euros', () => {
+    assert.equal(parseBankRow({ ...row, 'Mutatie': 'USD', '8': '-12,00' }, 'DEGIRO'), null);
+  });
+});
+
 describe('general', () => {
   test('returns null for an unknown bank rather than a half-mapped row', () => {
     assert.equal(parseBankRow({ Datum: '20260805' }, 'Bunq'), null);
@@ -125,5 +174,17 @@ describe('general', () => {
       'ING_NL',
     )!;
     assert.equal(parsed.name_description, 'Albert Heijn 1234');
+  });
+
+  test('reads a Dutch amount with a thousands separator', () => {
+    assert.equal(parseDutchAmount('5.038,92'), 5038.92);
+    assert.equal(parseDutchAmount('-3380,32'), -3380.32);
+    assert.equal(parseDutchAmount('42.15'), 42.15);
+  });
+
+  test('names a heading-less CSV column by its position', () => {
+    assert.equal(csvHeader({ header: '', index: 8 }), '8');
+    assert.equal(csvHeader({ header: '\uFEFFDatum', index: 0 }), 'Datum');
+    assert.equal(csvHeader({ header: 'Saldo', index: 9 }), 'Saldo');
   });
 });

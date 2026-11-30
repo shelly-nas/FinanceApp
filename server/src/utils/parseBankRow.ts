@@ -1,4 +1,4 @@
-import { bankMappings, bankCategoryColumns } from '@/models/bankTransactionModel';
+import { bankMappings, bankCategoryColumns, bankAccounts, bankCurrencyColumns } from '@/models/bankTransactionModel';
 
 /**
  * One row from a bank's CSV export, normalised to the shape the database uses.
@@ -49,14 +49,37 @@ export const stripWrappingQuotes = (value: string) => {
 };
 
 /**
+ * A Dutch amount as a number: `5.038,92` and `-3380,32`. Only when a comma is
+ * present are dots thousands separators; `42.15` stays 42.15.
+ */
+export const parseDutchAmount = (value: string) => {
+  const trimmed = value.trim();
+  return parseFloat(trimmed.includes(',') ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed);
+};
+
+/**
+ * csv-parser's mapHeaders: names a column without a heading by its position,
+ * since csv-parser would otherwise let later empty headings overwrite earlier
+ * ones, and drops a byte-order mark from the first heading.
+ */
+export const csvHeader = ({ header, index }: { header: string; index: number }) => {
+  const name = header.replace(/^\uFEFF/, '').trim();
+  return name || String(index);
+};
+
+/**
  * Map one raw CSV record onto a database row.
  *
  * `data` is the record as csv-parser yields it: keys are the bank's own column
- * headings. Returns null when the bank type is unknown.
+ * headings. Returns null when the bank type is unknown, and for a row that is
+ * not imported: one that moves no money, or one in a currency other than euro.
  */
 export function parseBankRow(data: Record<string, string>, bankType: string): ParsedRow | null {
   const mapping = bankMappings[bankType as keyof typeof bankMappings];
   if (!mapping) return null;
+
+  const currencyColumn = bankCurrencyColumns[bankType];
+  if (currencyColumn && data[currencyColumn] && data[currencyColumn].trim() !== 'EUR') return null;
 
   const entry: any = {};
 
@@ -64,6 +87,9 @@ export function parseBankRow(data: Record<string, string>, bankType: string): Pa
   for (const [csvKey, dbKey] of Object.entries(mapping)) {
     entry[dbKey] = data[csvKey] || null;
   }
+
+  const fixedAccount = bankAccounts[bankType];
+  if (fixedAccount) entry.account = fixedAccount;
 
   const categoryColumn = bankCategoryColumns[bankType];
   if (categoryColumn && data[categoryColumn]) {
@@ -85,8 +111,12 @@ export function parseBankRow(data: Record<string, string>, bankType: string): Pa
 
   // Dutch banks write the decimal separator as a comma.
   if (entry.amount) {
-    entry.amount = parseFloat(String(entry.amount).replace(',', '.'));
+    entry.amount = parseDutchAmount(String(entry.amount));
   }
+
+  // A row that moves no money - DEGIRO books a monthly interest of 0,00 -
+  // would only be noise in the transaction list.
+  if (entry.amount === 0) return null;
 
   // 'Af'/'Bij' is ING's wording for debit/credit.
   if (entry.debit_credit !== undefined && entry.debit_credit !== null) {
