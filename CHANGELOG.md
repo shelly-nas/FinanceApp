@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/shelly-nas/FinanceApp/compare/v2.5.1...v2.6.0) (2026-12-01)
+
+
+### Features
+
+* **transactions:** scan for transfers on the transactions page, filter on only transfers ([#54](https://github.com/shelly-nas/FinanceApp/issues/54)) ([70fa43b](https://github.com/shelly-nas/FinanceApp/commit/70fa43b423f0409ffddc9a408c916b505eee0106))
+
 ## [2.5.1](https://github.com/shelly-nas/FinanceApp/compare/v2.5.0...v2.5.1) (2026-12-01)
 
 
