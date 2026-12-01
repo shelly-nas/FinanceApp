@@ -1,4 +1,4 @@
-import { test, describe, before, beforeEach } from 'node:test';
+import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import dbContext from '@/context/dbContext';
 import { ensureSchema } from '@/__tests__/schema';
@@ -434,6 +434,14 @@ describe('investment account balances', { skip: !hasDatabase && 'no database con
   beforeEach(async () => {
     await dbContext.pool.query('TRUNCATE transfers, transaction_tags, transactions RESTART IDENTITY CASCADE');
     await dbContext.pool.query('DELETE FROM investments WHERE account = $1', [BROKER]);
+  });
+
+  // The suites below total every account; a broker left behind with an entered
+  // value would shift their net worth by it.
+  after(async () => {
+    await dbContext.pool.query('DELETE FROM investments WHERE account = $1', [BROKER]);
+    await dbContext.pool.query('DELETE FROM transactions WHERE account = $1', [BROKER]);
+    await dbContext.pool.query('DELETE FROM accounts WHERE details = $1', [BROKER]);
   });
 
   test('without entered values, adds every transaction to the opening balance', async () => {
