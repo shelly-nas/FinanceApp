@@ -14,6 +14,7 @@ import BottomSheet from '@/components/BottomSheet';
 import PageHeader from '@/components/PageHeader';
 import Toast, { ToastMessage } from '@/components/Toast';
 import ImportActions from '@/scenes/layout/ImportActions';
+import ScanTransfersButton from '@/scenes/transactions/ScanTransfersButton';
 import TransactionTable from '@/components/TransactionTable';
 import FilterBar from '@/scenes/transactions/FilterBar';
 import TransferReview from '@/scenes/transactions/TransferReview';
@@ -315,7 +316,12 @@ const Transactions: React.FC = () => {
       <PageHeader
         title="Transactions"
         subtitle="Review what came in, then browse and correct everything"
-        actions={<ImportActions />}
+        actions={
+          <>
+            <ScanTransfersButton onDone={setToast} />
+            <ImportActions />
+          </>
+        }
       />
 
       <Stack spacing={4} useFlexGap>
