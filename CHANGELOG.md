@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/shelly-nas/FinanceApp/compare/v2.5.0...v2.5.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* build investment balances from their transactions ([#52](https://github.com/shelly-nas/FinanceApp/issues/52)) ([f90716c](https://github.com/shelly-nas/FinanceApp/commit/f90716c6a08c96562a4cc5c05b92c70df81d7db4))
+
 ## [2.5.0](https://github.com/shelly-nas/FinanceApp/compare/v2.4.0...v2.5.0) (2026-11-30)
 
 
