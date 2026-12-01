@@ -642,6 +642,38 @@ describe('bulk edits', { skip: !hasDatabase && 'no database configured' }, () =>
   });
 });
 
+describe('searchTransactions, only transfers', { skip: !hasDatabase && 'no database configured' }, () => {
+  // Checking the transfers means seeing them alone: a recognised transfer is
+  // out of income and spending, so a wrong one is otherwise easy to miss.
+  before(async () => {
+    await ensureSchema();
+  });
+
+  beforeEach(async () => {
+    await dbContext.pool.query('TRUNCATE transfers, transaction_tags, transactions RESTART IDENTITY CASCADE');
+  });
+
+  test('lists only the transactions marked as transfers', async () => {
+    const { createdIds } = await FinanceManager.addTransactions([
+      row({ name_description: 'Naar spaar', counterparty: SAVINGS, amount: 500 }),
+      row({ name_description: 'Albert Heijn', amount: 20 }),
+    ]);
+    await FinanceManager.setInternal(createdIds[0], true);
+
+    const { rows, total } = await FinanceManager.searchTransactions({ onlyInternal: true });
+    assert.equal(total, 1);
+    assert.equal(rows[0].name_description, 'Naar spaar');
+  });
+
+  test('wins over hiding transfers when both are asked for', async () => {
+    const { createdIds } = await FinanceManager.addTransactions([row({ name_description: 'Naar spaar', amount: 500 })]);
+    await FinanceManager.setInternal(createdIds[0], true);
+
+    const { total } = await FinanceManager.searchTransactions({ onlyInternal: true, includeInternal: false });
+    assert.equal(total, 1);
+  });
+});
+
 describe('historical balances', { skip: !hasDatabase && 'no database configured' }, () => {
   before(async () => {
     await ensureSchema();

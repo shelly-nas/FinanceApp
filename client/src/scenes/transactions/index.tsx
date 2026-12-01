@@ -150,7 +150,7 @@ const Transactions: React.FC = () => {
     if (filters.startDate || filters.endDate) count++;
     if (filters.minAmount !== undefined || filters.maxAmount !== undefined) count++;
     if (filters.uncategorised) count++;
-    if (!filters.includeInternal) count++;
+    if (filters.onlyInternal || !filters.includeInternal) count++;
     return count;
   }, [filters]);
 

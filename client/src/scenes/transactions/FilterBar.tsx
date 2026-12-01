@@ -29,6 +29,7 @@ const FilterBar: React.FC<Props> = ({
   filters, onChange, onReset, categories, accounts, tags, activeCount,
 }) => {
   const multiValue = (value: unknown) => (typeof value === 'string' ? value.split(',') : (value as string[]));
+  const hidingTransfers = !filters.includeInternal && !filters.onlyInternal;
 
   return (
     <Box
@@ -179,14 +180,27 @@ const FilterBar: React.FC<Props> = ({
         />
       </Tooltip>
 
+      {/* Hide and only are opposites: turning one on turns the other off. */}
       <Tooltip title="Transfers between your own accounts, filed under Overboekingen. They never count as income or spending.">
         <Chip
           label="Hide transfers"
-          icon={!filters.includeInternal ? <CheckIcon /> : undefined}
-          color={!filters.includeInternal ? 'primary' : 'default'}
-          variant={!filters.includeInternal ? 'filled' : 'outlined'}
-          aria-pressed={!filters.includeInternal}
-          onClick={() => onChange({ includeInternal: !filters.includeInternal })}
+          icon={hidingTransfers ? <CheckIcon /> : undefined}
+          color={hidingTransfers ? 'primary' : 'default'}
+          variant={hidingTransfers ? 'filled' : 'outlined'}
+          aria-pressed={hidingTransfers}
+          onClick={() => onChange({ includeInternal: hidingTransfers, onlyInternal: false })}
+          sx={{ height: 40, borderRadius: 2, px: 1 }}
+        />
+      </Tooltip>
+
+      <Tooltip title="Only the transfers between your own accounts, to check that each one really is one">
+        <Chip
+          label="Only transfers"
+          icon={filters.onlyInternal ? <CheckIcon /> : undefined}
+          color={filters.onlyInternal ? 'primary' : 'default'}
+          variant={filters.onlyInternal ? 'filled' : 'outlined'}
+          aria-pressed={Boolean(filters.onlyInternal)}
+          onClick={() => onChange({ onlyInternal: !filters.onlyInternal, includeInternal: true })}
           sx={{ height: 40, borderRadius: 2, px: 1 }}
         />
       </Tooltip>
