@@ -35,6 +35,35 @@ const internalScope = (alias: string, accountsParam?: string): string =>
           LIMIT 1
         ), ${alias}.counterparty, '') = ANY(${accountsParam}::text[])))`;
 
+/**
+ * SQL for the balance of an investment account, as of `bound` (a date
+ * expression) or now when it is null.
+ *
+ * Investment accounts are imported like any other now - DEGIRO's cash
+ * movements arrive as transactions - so their balance is the opening balance
+ * plus every transaction, as for a checking account. Older accounts may carry
+ * values entered by hand (the investments table); the last of those is taken
+ * as the balance on its date, and only transactions after that date are added.
+ * A transaction on the same day counts as already in the value: a value is
+ * usually entered after looking at the account.
+ */
+const investmentBalanceSql = (account: string, bound: string | null) => {
+  const upTo = (column: string) => (bound ? ` AND ${column} <= ${bound}` : '');
+  const lastValue = (column: 'balance' | 'date_str') => `(
+    SELECT i.${column}
+    FROM public.${investment_table} i
+    WHERE i.account = ${account}.details${upTo('i.date_str')}
+    ORDER BY i.date_str DESC
+    LIMIT 1
+  )`;
+  return `COALESCE(${lastValue('balance')}, ${account}.balance_when_created) + COALESCE((
+    SELECT SUM(CASE WHEN t.debit_credit = 'Debit' THEN -t.amount WHEN t.debit_credit = 'Credit' THEN t.amount ELSE 0 END)
+    FROM public.${transaction_table} t
+    WHERE t.account = ${account}.details${upTo('t.date_str')}
+      AND t.date_str > COALESCE(${lastValue('date_str')}, '-infinity'::date)
+  ), 0)`;
+};
+
 export interface ImportResult {
   createdIds: number[];
   imported: number;
@@ -671,9 +700,10 @@ class FinanceManager {
   /**
    * Balance per account, either as of today or as of a given date.
    *
-   * `asOf` makes the figure historical: transactions after that date are left
-   * out, and an investment account takes the last balance recorded on or before
-   * it. Without it the query answers "right now".
+   * `asOf` makes the figure historical: transactions and entered values after
+   * that date are left out. Without it the query answers "right now". An
+   * investment account is built from transactions like any other, starting
+   * from its last entered value if it has one (see investmentBalanceSql).
    *
    * Internal transfers are deliberately included. They are excluded from income
    * and expenses because nothing was earned or spent, but the money genuinely
@@ -685,7 +715,6 @@ class FinanceManager {
     // The same bound is applied to transactions and investments, so a historical
     // net worth mixes figures from one moment rather than several.
     const dateFilter = asOf ? ` AND ${transaction_table}.date_str <= $1` : '';
-    const investmentFilter = asOf ? ` AND ${investment_table}.date_str <= $1` : '';
     if (asOf) params.push(asOf);
 
     let query = `
@@ -706,13 +735,7 @@ class FinanceManager {
             FROM public.${transaction_table}
             WHERE ${transaction_table}.account = ${account_table}.details${dateFilter}
           )
-          WHEN ${account_table}.account_type = 'Investments' THEN (
-            SELECT ${investment_table}.balance
-            FROM public.${investment_table}
-            WHERE ${investment_table}.account = ${account_table}.details${investmentFilter}
-            ORDER BY ${investment_table}.date_str DESC
-            LIMIT 1
-          )
+          WHEN ${account_table}.account_type = 'Investments' THEN ${investmentBalanceSql(account_table, asOf ? '$1' : null)}
           ELSE ${account_table}.balance_when_created
         END,
         ${account_table}.balance_when_created
@@ -876,14 +899,7 @@ class FinanceManager {
                 FROM public.${transaction_table} t
                 WHERE t.account = a.details AND t.date_str <= m.month_end
               ), 0)
-            WHEN a.account_type = 'Investments' THEN
-              COALESCE((
-                SELECT i.balance
-                FROM public.${investment_table} i
-                WHERE i.account = a.details AND i.date_str <= m.month_end
-                ORDER BY i.date_str DESC
-                LIMIT 1
-              ), a.balance_when_created)
+            WHEN a.account_type = 'Investments' THEN ${investmentBalanceSql('a', 'm.month_end')}
             ELSE a.balance_when_created
           END AS balance
         FROM months m

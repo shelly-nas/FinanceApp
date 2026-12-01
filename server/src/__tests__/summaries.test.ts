@@ -407,6 +407,79 @@ describe('summary queries', { skip: !hasDatabase && 'no database configured' }, 
   });
 });
 
+describe('investment account balances', { skip: !hasDatabase && 'no database configured' }, () => {
+  // DEGIRO's cash movements are imported as transactions now, not entered as
+  // values by hand. A withdrawal has to lower the account's balance, or the
+  // money counts twice: on the broker and on the account it went to.
+  const BROKER = 'NL00SUMM0000000003';
+
+  const broker = async (asOf?: string) =>
+    Number((await FinanceManager.getAccountOverview(asOf)).find((a: any) => a.details === BROKER).current_balance);
+
+  const enterValue = (date: string, balance: number) =>
+    dbContext.pool.query(
+      `INSERT INTO investments (date_str, name_description, account, balance) VALUES ($1, 'Waarde', $2, $3)`,
+      [date, BROKER, balance],
+    );
+
+  before(async () => {
+    await ensureSchema();
+    await dbContext.pool.query(
+      `INSERT INTO accounts (account_type, account_name, details, balance_when_created)
+       VALUES ('Investments', 'Broker', $1, 0) ON CONFLICT (details) DO NOTHING`,
+      [BROKER],
+    );
+  });
+
+  beforeEach(async () => {
+    await dbContext.pool.query('TRUNCATE transfers, transaction_tags, transactions RESTART IDENTITY CASCADE');
+    await dbContext.pool.query('DELETE FROM investments WHERE account = $1', [BROKER]);
+  });
+
+  test('without entered values, adds every transaction to the opening balance', async () => {
+    await FinanceManager.addTransactions([
+      row({ account: BROKER, debit_credit: 'Credit', amount: 5000, date_str: '2026-07-01' }),
+      row({ account: BROKER, amount: 3380.32, date_str: '2026-08-23' }),
+    ]);
+
+    assert.equal(await broker(), 1619.68);
+  });
+
+  test('starts from the last entered value and adds only what came after it', async () => {
+    await enterValue('2026-08-01', 5000);
+    await FinanceManager.addTransactions([
+      row({ account: BROKER, debit_credit: 'Credit', amount: 999, date_str: '2026-07-15' }),
+      row({ account: BROKER, amount: 3380.32, date_str: '2026-08-23' }),
+    ]);
+
+    assert.equal(await broker(), 1619.68, 'the July deposit is in the entered value already');
+  });
+
+  test('counts a transaction on the day of the entered value as included in it', async () => {
+    await enterValue('2026-08-23', 1619.68);
+    await FinanceManager.addTransactions([row({ account: BROKER, amount: 3380.32, date_str: '2026-08-23' })]);
+
+    assert.equal(await broker(), 1619.68);
+  });
+
+  test('as of a date, uses only values and transactions up to it', async () => {
+    await enterValue('2026-08-01', 5000);
+    await enterValue('2026-10-01', 9000);
+    await FinanceManager.addTransactions([row({ account: BROKER, amount: 3380.32, date_str: '2026-08-23' })]);
+
+    assert.equal(await broker('2026-08-31'), 1619.68);
+    assert.equal(await broker('2026-10-31'), 9000);
+  });
+
+  test('gives the net worth chart the same figure', async () => {
+    await enterValue('2026-08-01', 5000);
+    await FinanceManager.addTransactions([row({ account: BROKER, amount: 3380.32, date_str: '2026-08-23' })]);
+
+    const [august] = await FinanceManager.getNetWorthHistory('2026-08-01', '2026-08-31', [BROKER]);
+    assert.equal(Number(august.investments), 1619.68);
+  });
+});
+
 describe('searchTransactions', { skip: !hasDatabase && 'no database configured' }, () => {
   before(async () => {
     await ensureSchema();
