@@ -252,6 +252,8 @@ class FinanceManager {
     maxAmount?: number,
     uncategorised?: boolean,
     includeInternal?: boolean,
+    /** Only transfers between own accounts, to check them. */
+    onlyInternal?: boolean,
     sortBy?: string,
     sortDir?: 'asc' | 'desc',
     limit?: number,
@@ -311,7 +313,8 @@ class FinanceManager {
     // remain findable when explicitly asked for.
     // With an account selection, a transfer leaving it is listed: it is what
     // the dashboard counts for that selection.
-    if (!filters.includeInternal) where.push(internalScope('t', accountsParam));
+    if (filters.onlyInternal) where.push('t.is_internal IS TRUE');
+    else if (!filters.includeInternal) where.push(internalScope('t', accountsParam));
 
     const whereClause = where.join(' AND ');
 

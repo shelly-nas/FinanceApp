@@ -167,6 +167,8 @@ export interface SearchFilters {
   maxAmount?: number;
   uncategorised?: boolean;
   includeInternal?: boolean;
+  /** Only transfers between own accounts; wins over includeInternal. */
+  onlyInternal?: boolean;
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
   limit?: number;
@@ -439,6 +441,7 @@ export const api = createApi({
         set('maxAmount', filters.maxAmount);
         set('uncategorised', filters.uncategorised);
         set('includeInternal', filters.includeInternal);
+        set('onlyInternal', filters.onlyInternal);
         set('sortBy', filters.sortBy);
         set('sortDir', filters.sortDir);
         set('limit', filters.limit);

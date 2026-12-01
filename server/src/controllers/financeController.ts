@@ -495,7 +495,7 @@ const parseJsonArray = (value: unknown): any[] | undefined => {
 router.get('/transactions/search', async (req: Request, res: Response, next: NextFunction) => {
   const {
     query, startDate, endDate, categories, accounts, tagIds,
-    debitCredit, minAmount, maxAmount, uncategorised, includeInternal,
+    debitCredit, minAmount, maxAmount, uncategorised, includeInternal, onlyInternal,
     sortBy, sortDir, limit, offset,
   } = req.query;
 
@@ -525,6 +525,7 @@ router.get('/transactions/search', async (req: Request, res: Response, next: Nex
       maxAmount: maxAmount === undefined ? undefined : Number(maxAmount),
       uncategorised: uncategorised === 'true',
       includeInternal: includeInternal === 'true',
+      onlyInternal: onlyInternal === 'true',
       sortBy: sortBy as string | undefined,
       sortDir: sortDir === 'asc' ? 'asc' : 'desc',
       limit: parsedLimit,
