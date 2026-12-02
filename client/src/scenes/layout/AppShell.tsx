@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
-import { Box, Drawer, IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { Box, IconButton, SwipeableDrawer, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import MenuIcon from '@mui/icons-material/MenuRounded';
 import Sidebar, { Brand } from '@/scenes/layout/Sidebar';
 import ImportDialogs from '@/scenes/layout/ImportDialogs';
+import { runningOnIOS } from '@/utils/platform';
 
 const SIDEBAR_WIDTH = 264;
+// Strip along the left edge where a swipe to the right opens the menu.
+const SWIPE_AREA_WIDTH = 24;
 export const TOPBAR_HEIGHT = 56;
 
 /**
  * Sidebar beside the content from `md` up, pinned while the page scrolls.
  * Below that a top bar with the name and a menu button, which opens the same
  * sidebar in a drawer - so on a phone the page starts right under the bar
- * instead of under the whole navigation.
+ * instead of under the whole navigation. The drawer also follows the finger:
+ * swipe right from the left edge to open it, swipe left to close it.
  */
 const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const theme = useTheme();
@@ -64,13 +68,17 @@ const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             </Tooltip>
             <Brand />
           </Box>
-          <Drawer
+          <SwipeableDrawer
             open={menuOpen}
+            onOpen={() => setMenuOpen(true)}
             onClose={() => setMenuOpen(false)}
+            swipeAreaWidth={SWIPE_AREA_WIDTH}
+            disableBackdropTransition={runningOnIOS}
+            disableDiscovery={runningOnIOS}
             PaperProps={{ sx: { width: SIDEBAR_WIDTH + 32, maxWidth: '85vw', backgroundImage: 'none' } }}
           >
             <Sidebar onNavigate={() => setMenuOpen(false)} />
-          </Drawer>
+          </SwipeableDrawer>
         </>
       )}
 
