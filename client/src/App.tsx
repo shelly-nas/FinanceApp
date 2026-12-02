@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import AppShell from '@/scenes/layout/AppShell';
+import UpdatePrompt from '@/components/UpdatePrompt';
 import Dashboard from '@/scenes/dashboard';
 import { createTheme } from '@mui/material/styles';
 import { themeSettings } from '@/theme';
@@ -43,6 +44,7 @@ const ThemedApp: React.FC = () => {
             {/* <Route path="/Review Accounts" element={<div>Review Accounts Page</div>} /> */}
           </Routes>
         </AppShell>
+        <UpdatePrompt />
       </InsightsFilterProvider>
     </ThemeProvider>
   );

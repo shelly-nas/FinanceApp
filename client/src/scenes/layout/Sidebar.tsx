@@ -11,6 +11,7 @@ import { Link, useLocation } from 'react-router-dom';
 import ThemeModeToggle from '@/components/ThemeModeToggle';
 import FilterPanel from '@/scenes/insights/FilterPanel';
 import { useTodoCount } from '@/scenes/transactions/useTodoCount';
+import AppVersion from '@/components/AppVersion';
 import { tokensFor } from '@/theme';
 
 /**
@@ -152,6 +153,7 @@ const Sidebar: React.FC<{ onNavigate?: () => void; showFilters?: boolean }> = ({
 
       <Box sx={{ flexShrink: 0 }}>
         <ThemeModeToggle />
+        <AppVersion />
       </Box>
     </Box>
   );

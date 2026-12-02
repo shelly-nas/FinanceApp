@@ -1,5 +1,5 @@
-import { test, describe, assert } from 'vitest';
-import { entryScript, isNewBuild } from '@/utils/newBuild';
+import { test, describe, assert, vi, afterEach } from 'vitest';
+import { entryScript, isNewBuild, watchForNewBuild } from '@/utils/newBuild';
 
 const page = (script: string) =>
   `<!doctype html><html><head><link rel="icon" href="/favicon.ico">` +
@@ -30,5 +30,43 @@ describe('isNewBuild', () => {
 
   test('is false when the fresh page has no entry script, e.g. an error page', () => {
     assert.isFalse(isNewBuild('/assets/index-old1.js', '<html><body>502 Bad Gateway</body></html>'));
+  });
+});
+
+describe('watchForNewBuild', () => {
+  // A phone resumes a home-screen app instead of reloading it; the check runs
+  // when it comes back into view.
+  const setup = (fresh: string) => {
+    const listeners: Record<string, () => Promise<void>> = {};
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      documentElement: { outerHTML: page('/assets/index-old1.js') },
+      addEventListener: (type: string, fn: () => Promise<void>) => { listeners[type] = fn; },
+      removeEventListener: (type: string) => { delete listeners[type]; },
+    });
+    vi.stubGlobal('window', { setInterval: () => 1, clearInterval: () => undefined });
+    vi.stubGlobal('fetch', async () => ({ ok: true, text: async () => fresh }));
+    return () => listeners.visibilitychange?.();
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('reports a newer build once the app comes back into view', async () => {
+    const resume = setup(page('/assets/index-new2.js'));
+    const onNewBuild = vi.fn();
+    watchForNewBuild(onNewBuild);
+
+    await resume();
+    await resume();
+    assert.equal(onNewBuild.mock.calls.length, 1, 'reported once, not on every resume');
+  });
+
+  test('stays quiet while the running build is the latest', async () => {
+    const resume = setup(page('/assets/index-old1.js'));
+    const onNewBuild = vi.fn();
+    watchForNewBuild(onNewBuild);
+
+    await resume();
+    assert.equal(onNewBuild.mock.calls.length, 0);
   });
 });
