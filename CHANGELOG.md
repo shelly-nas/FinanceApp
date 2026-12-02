@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/shelly-nas/FinanceApp/compare/v2.6.0...v2.7.0) (2026-12-02)
+
+
+### Features
+
+* a home-screen web app with an update prompt ([#56](https://github.com/shelly-nas/FinanceApp/issues/56)) ([533b4ae](https://github.com/shelly-nas/FinanceApp/commit/533b4ae47f75f1a468c841e0183688c1344a838c))
+
 ## [2.6.0](https://github.com/shelly-nas/FinanceApp/compare/v2.5.1...v2.6.0) (2026-12-01)
 
 
