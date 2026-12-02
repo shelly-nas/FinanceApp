@@ -6,6 +6,16 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/favicon-180.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- A web app on the home screen: its own window without browser bars,
+         named and coloured as the app itself. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Finance" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- The status bar takes the colour of the top bar, in light and dark. -->
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171B22" media="(prefers-color-scheme: dark)" />
     <title>Finance Overview</title>
   </head>
   <body>
