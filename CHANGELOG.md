@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/shelly-nas/FinanceApp/compare/v2.7.0...v2.8.0) (2026-12-02)
+
+
+### Features
+
+* **client:** open and close the mobile menu with a swipe ([#58](https://github.com/shelly-nas/FinanceApp/issues/58)) ([5dea7b2](https://github.com/shelly-nas/FinanceApp/commit/5dea7b2cfc22a5cc120c5454dc52c153febf7acf))
+
 ## [2.7.0](https://github.com/shelly-nas/FinanceApp/compare/v2.6.0...v2.7.0) (2026-12-02)
 
 
