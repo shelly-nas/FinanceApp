@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.1](https://github.com/shelly-nas/FinanceApp/compare/v2.8.0...v2.8.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ui:** move card controls under the heading on narrow screens ([#60](https://github.com/shelly-nas/FinanceApp/issues/60)) ([d70a62d](https://github.com/shelly-nas/FinanceApp/commit/d70a62dc22607ea0d6786d22b5290fa7ec19fdf5))
+
 ## [2.8.0](https://github.com/shelly-nas/FinanceApp/compare/v2.7.0...v2.8.0) (2026-12-02)
 
 
