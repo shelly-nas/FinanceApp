@@ -2,8 +2,9 @@
 
 ## Versioning is automatic
 
-You never edit a version number. The version is derived from your commit
-messages, and a merge to `main` is what publishes it.
+You never edit a version number. Every push to `main` is deployed to production
+and is a release: its version is derived from the commit messages since the last
+release tag (`vX.Y.Z`).
 
 Write commit titles in [Conventional Commits](https://www.conventionalcommits.org)
 form. The prefix decides the bump:
@@ -13,34 +14,32 @@ form. The prefix decides the bump:
 | `fix:` | patch — 1.0.0 → 1.0.1 | `fix: skip duplicate rows on re-import` |
 | `feat:` | minor — 1.0.0 → 1.1.0 | `feat: suggest transfers between own accounts` |
 | `feat!:` or `BREAKING CHANGE:` in the body | major — 1.0.0 → 2.0.0 | `feat!: drop the legacy upload endpoint` |
-| `docs:` `chore:` `ci:` `test:` `refactor:` | none on their own | `docs: explain the migration flow` |
+| anything else (`docs:` `chore:` `ci:` `test:` `refactor:` ...) | patch | `docs: explain the migration flow` |
 
 An optional scope narrows it: `fix(import): …`, `feat(tags): …`.
 
 Every production deploy removes images no container uses, dangling anonymous
 volumes and build cache from the NAS.
 
-### What happens after you merge to main
+### What happens after you push to main
 
-1. `release-please` reads the commits since the last tag and opens (or updates) a
-   pull request titled **chore(main): release x.y.z**. It contains the changelog
-   entry and the bumped versions in both `package.json` files. Nothing is
-   deployed at this point.
-2. You merge that release PR when you want the release to go out. That merge
-   creates the tag `vx.y.z` and the GitHub Release.
-3. Only then do the images build, tagged `x.y.z` and `latest`, and the deploy
-   runs with `IMAGE_TAG=x.y.z`.
+1. `.github/workflows/deploy.yml` works out the version with the shared
+   `release-version.yml` (shelly-nas/shared-workflows).
+2. The images are built, tagged with the commit and `latest`, and deployed with
+   `IMAGE_TAG=<commit>` and `APP_VERSION=x.y.z`.
+3. Only after a successful deploy is the commit tagged `vx.y.z` and a GitHub
+   Release created with generated notes. A failed deploy leaves no release.
 
-So an ordinary merge is safe: it queues a release rather than shipping one. The
-release PR is the single button, and it is the only manual step in the flow.
+The app shows the running version at the foot of the menu (from `/api/health`).
+There is no release pull request any more; `CHANGELOG.md` stops at 2.9.0 and the
+GitHub Releases take over from there. The `version` in the `package.json` files is
+only what a local run reports.
 
 ### Rolling back
 
-All images are published per version, so nothing needs rebuilding. The deploy
-deletes the `.env` in `/volume1/docker/finance-app` after every run (it holds
-secrets), so recreate it first: the same values the deploy workflow writes, with
-`IMAGE_TAG` set to the earlier version. Then `docker compose up -d` there, and
-delete the `.env` again.
+*Actions → Finance App Build & Deploy → Run workflow* on a release tag (`v2.9.0`)
+or an earlier commit's branch: the images of every commit are in the registry,
+so nothing needs rebuilding, and a release tag keeps its version.
 
 Note that a rollback does **not** undo database migrations: an older server
 against a newer schema works as long as the change was additive (a new column, a

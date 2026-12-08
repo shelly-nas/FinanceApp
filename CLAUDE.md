@@ -20,11 +20,10 @@ sign, even though the guidelines reserve red for errors.
 
 ## Commit messages
 
-Versioning is automated: `release-please` derives the next version from the
-commit messages on `main`, so **every commit message must be a Conventional
+Versioning is automated: every push to `main` is a release, and the shared
+`release-version.yml` derives its version from the commit messages since the last tag, so **every commit message must be a Conventional
 Commit** — the prefix is what decides whether a release is a patch, a minor or a
-major. A commit written in any other form contributes nothing to the version and
-silently disappears from the changelog.
+major. A commit written in any other form only counts as a patch.
 
 Write the title as `type(scope): summary`, where scope is optional:
 
@@ -33,7 +32,7 @@ Write the title as `type(scope): summary`, where scope is optional:
 | `fix:` | patch | a defect in behaviour that reached the user |
 | `feat:` | minor | new capability |
 | `feat!:` / `BREAKING CHANGE:` in the body | major | anything that breaks an existing API, schema or deployment contract |
-| `perf:` `refactor:` `docs:` `test:` `ci:` `build:` `chore:` | none | everything else |
+| `perf:` `refactor:` `docs:` `test:` `ci:` `build:` `chore:` | patch | everything else |
 
 Rules:
 - One logical change per commit. A commit mixing a fix and a feature has to pick
@@ -45,5 +44,5 @@ Rules:
 - Mark a breaking change with `!` **and** explain the migration path in the body.
   This is the only signal that produces a major bump.
 
-The full flow — what happens after a merge, how the release PR works, and the
+The full flow — what happens after a push to `main`, rolling back, and the
 rules for migrations — is documented in CONTRIBUTING.md.

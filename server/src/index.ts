@@ -6,6 +6,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import { runMigrations } from '@/context/migrations';
 import { errorHandler } from '@/middleware/errorHandler';
+import { appVersion } from '@/utils/appVersion';
 
 const app = express();
 const port = process.env.SERVER_PORT || 3000;
@@ -22,8 +23,8 @@ async function start() {
   app.use(morgan('common'));
 
   // The running version, so a deploy can be confirmed without opening a shell
-  // on the host: the released image writes it into package.json.
-  const { version } = require('../package.json');
+  // on the host: the release from the deploy (APP_VERSION), else package.json.
+  const version = appVersion(process.env.APP_VERSION, require('../package.json').version);
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({ status: 'ok', version });

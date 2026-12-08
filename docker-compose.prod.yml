@@ -1,7 +1,7 @@
 # Production stack.
 #
-# IMAGE_TAG is the released version (1.2.3) and is written into .env by the
-# deploy workflow. Pinning it rather than tracking 'latest' is what makes a
+# IMAGE_TAG is the deployed commit and APP_VERSION its release (1.2.3); the
+# deploy workflow writes both into .env. Pinning it rather than tracking 'latest' is what makes a
 # rollback a change of one line here instead of a rebuild, and what keeps a
 # container restart from silently pulling a newer build.
 #
@@ -14,7 +14,7 @@ services:
     # Eigen image: het schema zit erin gebakken, omdat de deploy alleen dit
     # compose-bestand naar de host kopieert en een bind mount naar
     # ./database/ daar niet bestaat.
-    image: ${REGISTRY}/finance-app-db:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een versie, niet latest}
+    image: ${REGISTRY}/finance-app-db:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een commit, niet latest}
     container_name: finance-app-db
     restart: always
     environment:
@@ -37,7 +37,7 @@ services:
       start_period: 10s
 
   server:
-    image: ${REGISTRY}/finance-app-server:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een versie, niet latest}
+    image: ${REGISTRY}/finance-app-server:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een commit, niet latest}
     container_name: finance-app-server
     restart: always
     environment:
@@ -49,6 +49,9 @@ services:
       SERVER_PORT: 3000
       TZ: ${TZ:-Europe/Amsterdam}
       NODE_ENV: production
+      # The release (1.2.3) the deploy writes into .env, else the commit;
+      # GET /api/health reports it and the app shows it in the menu.
+      APP_VERSION: ${APP_VERSION:-${IMAGE_TAG}}
     depends_on:
       db:
         condition: service_healthy
@@ -77,7 +80,7 @@ services:
       - "traefik.http.services.finance-api.loadbalancer.server.port=3000"
 
   client:
-    image: ${REGISTRY}/finance-app-client:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een versie, niet latest}
+    image: ${REGISTRY}/finance-app-client:${IMAGE_TAG:?IMAGE_TAG is verplicht - zet een commit, niet latest}
     container_name: finance-app-client
     restart: always
     environment:
