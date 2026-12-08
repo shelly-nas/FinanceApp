@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.9.0](https://github.com/shelly-nas/FinanceApp/compare/v2.8.1...v2.9.0) (2026-12-08)
+
+
+### Features
+
+* **import:** a provider-neutral transaction sync ([#45](https://github.com/shelly-nas/FinanceApp/issues/45)) ([0416a2a](https://github.com/shelly-nas/FinanceApp/commit/0416a2a3b80abf65ce45d82e3b79588ad3b03879))
+
+
+### Build & Deployment
+
+* remove the acceptance environment ([db59e2a](https://github.com/shelly-nas/FinanceApp/commit/db59e2a6fd2458cc42bff914586b073adecd348f))
+
 ## [2.8.1](https://github.com/shelly-nas/FinanceApp/compare/v2.8.0...v2.8.1) (2026-12-07)
 
 
