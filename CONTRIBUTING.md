@@ -17,27 +17,8 @@ form. The prefix decides the bump:
 
 An optional scope narrows it: `fix(import): …`, `feat(tags): …`.
 
-### Reviewing a pull request on acc
-
-Every pull request to `main` is built and deployed to
-**http://finance-acc.shelly-nas.nl** by `.github/workflows/acc.yml`, and again on
-every push to it. Check the change there, then merge. There is one acc
-environment, so it shows whichever pull request was pushed last; to put another
-branch back on it, use *Actions → Deploy to Acceptance → Run workflow*.
-
-Acc gets a fresh database on every deploy: the schema and seed from the image,
-plus `database/seed-demo.sql`. It never holds production data, and anything you
-enter there is gone after the next deploy. The pull request's migrations run on
-that fresh database too.
-
-Release PRs from release-please are not deployed to acc.
-
-Acc is taken down as soon as its pull request is merged or closed: its
-containers, data and directory are removed. If acc holds a different pull
-request by then, it stays up. As a fallback, the production deploy also takes
-acc down once the change on it has been released - that covers a branch put on
-acc by hand. Every deploy, acc and production, then removes images no
-container uses, dangling anonymous volumes and build cache from the NAS.
+Every production deploy removes images no container uses, dangling anonymous
+volumes and build cache from the NAS.
 
 ### What happens after you merge to main
 
@@ -71,7 +52,7 @@ version still selects.
 
 The schema lives in `database/init.sql` and reference data in
 `database/seed.sql`. Both run only on the first start of an empty data volume,
-so they build fresh databases (local, CI, acc) but never touch production,
+so they build fresh databases (local, CI) but never touch production,
 which already holds data. Locally you can always start clean:
 
 ```bash

@@ -174,7 +174,7 @@ Alles optioneel en achterwaarts compatibel: zonder parameter blijft het gedrag z
 
 Alles hieronder komt in **één major release, 2.0.0**, die 1.x vervangt: een big bang.
 
-- **Eén PR naar `main`** met alle stappen als losse commits, zodat elke stap in de geschiedenis te volgen is. Elke push zet de PR opnieuw op acc.
+- **Eén PR naar `main`** met alle stappen als losse commits, zodat elke stap in de geschiedenis te volgen is.
 - **Release:** de PR bevat een commit met `Release-As: 2.0.0`. Na de merge maakt release-please de release-PR 2.0.0, en het mergen daarvan zet het in productie.
 
 ### Stappen

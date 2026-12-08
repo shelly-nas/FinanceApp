@@ -22,7 +22,7 @@ additive so an older version can still run against the newer schema.
 `database/init.sql` and the migrations must agree: a fresh install runs the init
 script alone, so anything added as a migration belongs in the init script too.
 
-Note that acc and CI build their database from `init.sql`, so they only prove a
+Note that CI builds its database from `init.sql`, so they only prove a
 migration is harmless on the new schema. To test one against the production
 shape, build a database from the previous schema first and start the server
 against it.

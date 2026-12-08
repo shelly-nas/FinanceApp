@@ -14,7 +14,7 @@
 --   indexes from init.sql
 --
 -- Every statement is idempotent: on a database created from init.sql (local,
--- CI, acc) all of it already exists and this file is a no-op.
+-- CI) all of it already exists and this file is a no-op.
 --
 -- Existing rows keep import_hash NULL. addTransactions() matches those on their
 -- identifying fields instead, so a re-import still skips them; no backfill is
